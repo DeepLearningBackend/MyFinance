@@ -30,6 +30,15 @@ public final class SessionUtil {
      * @param user authenticated user entity
      */
     public static void setSessionUser(HttpServletRequest request, User user) {
+        // Session fixation defence: rotate the session ID after successful authentication.
+        // changeSessionId() reuses the existing session object (keeping any pre-auth
+        // attributes such as flash messages) but issues a new session cookie to the client,
+        // so a session ID captured before login cannot be replayed after login.
+        // If no session exists yet, getSession(true) creates a fresh one below.
+        HttpSession existing = request.getSession(false);
+        if (existing != null) {
+            request.changeSessionId();
+        }
         HttpSession session = request.getSession(true);
         session.setAttribute(SESSION_USER, user);
         session.setAttribute(SESSION_USER_ID, user.getId());

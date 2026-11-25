@@ -40,10 +40,14 @@ public class AuthServlet extends HttpServlet {
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         String path = request.getServletPath();
 
-        // Handle Logout
-        if ("/logout".equals(path) || "logout".equalsIgnoreCase(request.getParameter("action"))) {
-            SessionUtil.invalidate(request);
-            response.sendRedirect(request.getContextPath() + "/auth?loggedOut=true");
+        // Logout MUST be performed via POST only.
+        // A GET to /logout does NOT log the user out; it redirects safely.
+        if ("/logout".equals(path)) {
+            if (SessionUtil.isLoggedIn(request)) {
+                response.sendRedirect(request.getContextPath() + "/dashboard");
+            } else {
+                response.sendRedirect(request.getContextPath() + "/auth");
+            }
             return;
         }
 
@@ -67,9 +71,17 @@ public class AuthServlet extends HttpServlet {
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        String path = request.getServletPath();
+
+        // Logout is accepted ONLY via POST
+        if ("/logout".equals(path)) {
+            SessionUtil.invalidate(request);
+            response.sendRedirect(request.getContextPath() + "/auth?loggedOut=true");
+            return;
+        }
+
         String action = request.getParameter("action");
         if (action == null) {
-            String path = request.getServletPath();
             action = "/register".equals(path) ? "register" : "login";
         }
 

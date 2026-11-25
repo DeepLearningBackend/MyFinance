@@ -80,9 +80,12 @@
             </div>
         </a>
 
-        <a href="${pageContext.request.contextPath}/logout" class="btn btn-secondary btn-sm" style="width: 100%; justify-content: center; margin-top: 4px;">
-            <span>🚪 Sign Out</span>
-        </a>
+        <%-- TODO CSRF --%>
+        <form method="post" action="${pageContext.request.contextPath}/logout" style="margin: 0; padding: 0;">
+            <button type="submit" class="btn btn-secondary btn-sm" style="width: 100%; justify-content: center; margin-top: 4px;">
+                <span>🚪 Sign Out</span>
+            </button>
+        </form>
     </div>
 </aside>
 
