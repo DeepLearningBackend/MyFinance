@@ -24,9 +24,15 @@ public class ExpenseDAOImpl implements ExpenseDAO {
 
     @Override
     public boolean save(Expense expense) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            return save(conn, expense);
+        }
+    }
+
+    @Override
+    public boolean save(Connection conn, Expense expense) throws SQLException {
         String sql = "INSERT INTO expenses (user_id, title, amount, category, expense_date, source, upi_ref, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
 
             ps.setInt(1, expense.getUserId());
             ps.setString(2, expense.getTitle());
@@ -292,9 +298,15 @@ public class ExpenseDAOImpl implements ExpenseDAO {
 
     @Override
     public boolean update(Expense expense) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            return update(conn, expense);
+        }
+    }
+
+    @Override
+    public boolean update(Connection conn, Expense expense) throws SQLException {
         String sql = "UPDATE expenses SET title = ?, amount = ?, category = ?, expense_date = ?, description = ? WHERE id = ? AND user_id = ?";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setString(1, expense.getTitle());
             ps.setDouble(2, expense.getAmount());
@@ -310,9 +322,15 @@ public class ExpenseDAOImpl implements ExpenseDAO {
 
     @Override
     public boolean delete(int id, int userId) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            return delete(conn, id, userId);
+        }
+    }
+
+    @Override
+    public boolean delete(Connection conn, int id, int userId) throws SQLException {
         String sql = "DELETE FROM expenses WHERE id = ? AND user_id = ?";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, id);
             ps.setInt(2, userId);

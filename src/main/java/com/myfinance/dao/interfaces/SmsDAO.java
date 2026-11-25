@@ -1,6 +1,7 @@
 package com.myfinance.dao.interfaces;
 
 import com.myfinance.model.SmsQueueItem;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 
@@ -46,6 +47,10 @@ public interface SmsDAO {
      * @throws SQLException on database error
      */
     boolean updateStatus(int id, SmsQueueItem.Status status) throws SQLException;
+
+    default boolean updateStatus(Connection conn, int id, SmsQueueItem.Status status) throws SQLException {
+        return updateStatus(id, status);
+    }
 
     /**
      * Retrieves the most recently created SMS item for a user (to determine Live Sync status).

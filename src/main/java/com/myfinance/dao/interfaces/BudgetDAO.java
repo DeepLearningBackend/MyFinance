@@ -1,6 +1,7 @@
 package com.myfinance.dao.interfaces;
 
 import com.myfinance.model.Budget;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
@@ -68,6 +69,10 @@ public interface BudgetDAO {
      */
     Budget findActiveByUserIdAndCategory(int userId, String category, LocalDate currentDate) throws SQLException;
 
+    default Budget findActiveByUserIdAndCategory(Connection conn, int userId, String category, LocalDate currentDate) throws SQLException {
+        return findActiveByUserIdAndCategory(userId, category, currentDate);
+    }
+
     /**
      * Finds budgets where spent_amount exceeds limit_amount.
      *
@@ -116,6 +121,10 @@ public interface BudgetDAO {
      */
     boolean recalculateSpentAmount(int userId, String category, LocalDate startDate, LocalDate endDate) throws SQLException;
 
+    default boolean recalculateSpentAmount(Connection conn, int userId, String category, LocalDate startDate, LocalDate endDate) throws SQLException {
+        return recalculateSpentAmount(userId, category, startDate, endDate);
+    }
+
     /**
      * Finds an active budget spanning the given calendar month and year.
      *
@@ -139,6 +148,10 @@ public interface BudgetDAO {
      * @throws SQLException if database error occurs
      */
     boolean recalculateSpentAmountForMonth(int userId, String category, int month, int year) throws SQLException;
+
+    default boolean recalculateSpentAmountForMonth(Connection conn, int userId, String category, int month, int year) throws SQLException {
+        return recalculateSpentAmountForMonth(userId, category, month, year);
+    }
 
     /**
      * Maintenance method to normalize category names and synchronize all budget spending caches.

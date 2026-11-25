@@ -1,5 +1,6 @@
 package com.myfinance.dao.interfaces;
 
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Map;
 
@@ -46,4 +47,8 @@ public interface SystemSettingsDAO {
      * @throws SQLException if database error occurs
      */
     boolean updateSettings(Map<String, String> settings, int updatedBy) throws SQLException;
+
+    default boolean updateSettings(Connection conn, Map<String, String> settings, int updatedBy) throws SQLException {
+        return updateSettings(settings, updatedBy);
+    }
 }

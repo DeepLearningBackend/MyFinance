@@ -79,6 +79,48 @@ public class AuthService {
     }
 
     /**
+     * Registers a new user within an existing database connection.
+     *
+     * @param conn active database connection
+     * @param user prospective user entity
+     * @return ApiResponse with registered user or error
+     * @throws SQLException on database error
+     */
+    public ApiResponse<User> register(java.sql.Connection conn, User user) throws SQLException {
+        if (user == null) {
+            return ApiResponse.error("User details cannot be empty.");
+        }
+
+        if (!user.validate()) {
+            return ApiResponse.error("Please provide a valid name, email address, and password.");
+        }
+
+        User existing = userDAO.findByEmail(user.getEmail());
+        if (existing != null) {
+            return ApiResponse.error("An account with this email address already exists.");
+        }
+
+        // Hash password before persistence
+        String hashedPassword = PasswordUtil.hashPassword(user.getPassword());
+        user.setPassword(hashedPassword);
+
+        if (user.getRole() == null) {
+            user.setRole(User.Role.USER);
+        }
+        if (user.getStatus() == null) {
+            user.setStatus(User.Status.ACTIVE);
+        }
+
+        boolean saved = userDAO.save(conn, user);
+        if (saved) {
+            user.setPassword(null);
+            return ApiResponse.ok("Registration successful. Welcome to MyFinance!", user);
+        } else {
+            return ApiResponse.error("Failed to create account. Please try again.");
+        }
+    }
+
+    /**
      * Authenticates a user by email and plain password against stored BCrypt hash.
      *
      * @param email user email

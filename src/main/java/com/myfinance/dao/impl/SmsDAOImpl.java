@@ -80,9 +80,15 @@ public class SmsDAOImpl implements SmsDAO {
 
     @Override
     public boolean updateStatus(int id, SmsQueueItem.Status status) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            return updateStatus(conn, id, status);
+        }
+    }
+
+    @Override
+    public boolean updateStatus(Connection conn, int id, SmsQueueItem.Status status) throws SQLException {
         String sql = "UPDATE sms_queue SET status = ? WHERE id = ?";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setString(1, status.name());
             ps.setInt(2, id);

@@ -64,15 +64,30 @@ public class SystemSettingsDAOImpl implements SystemSettingsDAO {
 
     @Override
     public boolean updateSettings(Map<String, String> settings, int updatedBy) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                boolean res = updateSettings(conn, settings, updatedBy);
+                conn.commit();
+                return res;
+            } catch (Exception e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
+        }
+    }
+
+    @Override
+    public boolean updateSettings(Connection conn, Map<String, String> settings, int updatedBy) throws SQLException {
         if (settings == null || settings.isEmpty()) {
             return false;
         }
         String sql = "INSERT INTO system_settings (setting_key, setting_value, updated_by) VALUES (?, ?, ?) " +
                 "ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by = VALUES(updated_by)";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
-            conn.setAutoCommit(false);
             for (Map.Entry<String, String> entry : settings.entrySet()) {
                 ps.setString(1, entry.getKey());
                 ps.setString(2, entry.getValue());
@@ -81,10 +96,7 @@ public class SystemSettingsDAOImpl implements SystemSettingsDAO {
             }
 
             int[] results = ps.executeBatch();
-            conn.commit();
             return results.length > 0;
-        } catch (SQLException e) {
-            throw e;
         }
     }
 }

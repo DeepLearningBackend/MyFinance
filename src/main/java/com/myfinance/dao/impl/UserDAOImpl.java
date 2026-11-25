@@ -21,12 +21,18 @@ public class UserDAOImpl implements UserDAO {
 
     @Override
     public boolean save(User user) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            return save(conn, user);
+        }
+    }
+
+    @Override
+    public boolean save(Connection conn, User user) throws SQLException {
         if (user.getApiToken() == null || user.getApiToken().trim().isEmpty()) {
             user.setApiToken(User.generateApiToken());
         }
         String sql = "INSERT INTO users (name, email, password, role, status, monthly_income, cash_in_hand, api_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
 
             ps.setString(1, user.getName());
             ps.setString(2, user.getEmail());
@@ -171,9 +177,15 @@ public class UserDAOImpl implements UserDAO {
 
     @Override
     public boolean update(User user) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            return update(conn, user);
+        }
+    }
+
+    @Override
+    public boolean update(Connection conn, User user) throws SQLException {
         String sql = "UPDATE users SET name = ?, email = ?, role = ?, status = ?, monthly_income = ?, cash_in_hand = ?, api_token = ? WHERE id = ?";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setString(1, user.getName());
             ps.setString(2, user.getEmail());
@@ -190,9 +202,15 @@ public class UserDAOImpl implements UserDAO {
 
     @Override
     public boolean updateStatus(int userId, User.Status status) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            return updateStatus(conn, userId, status);
+        }
+    }
+
+    @Override
+    public boolean updateStatus(Connection conn, int userId, User.Status status) throws SQLException {
         String sql = "UPDATE users SET status = ? WHERE id = ?";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setString(1, status.name());
             ps.setInt(2, userId);
@@ -216,9 +234,15 @@ public class UserDAOImpl implements UserDAO {
 
     @Override
     public boolean delete(int id) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            return delete(conn, id);
+        }
+    }
+
+    @Override
+    public boolean delete(Connection conn, int id) throws SQLException {
         String sql = "DELETE FROM users WHERE id = ?";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, id);
             return ps.executeUpdate() > 0;

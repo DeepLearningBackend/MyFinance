@@ -118,6 +118,13 @@ public class BudgetDAOImpl implements BudgetDAO {
 
     @Override
     public Budget findActiveByUserIdAndCategory(int userId, String category, LocalDate currentDate) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            return findActiveByUserIdAndCategory(conn, userId, category, currentDate);
+        }
+    }
+
+    @Override
+    public Budget findActiveByUserIdAndCategory(Connection conn, int userId, String category, LocalDate currentDate) throws SQLException {
         if (currentDate == null) {
             currentDate = LocalDate.now();
         }
@@ -127,8 +134,7 @@ public class BudgetDAOImpl implements BudgetDAO {
                 "AND ((start_date <= ? AND end_date >= ?) " +
                 "     OR (MONTH(start_date) = ? AND YEAR(start_date) = ?)) " +
                 "ORDER BY id DESC LIMIT 1";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, userId);
             ps.setString(2, normalizedCategory);
@@ -242,50 +248,62 @@ public class BudgetDAOImpl implements BudgetDAO {
 
     @Override
     public boolean recalculateSpentAmount(int userId, String category, LocalDate startDate, LocalDate endDate) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            return recalculateSpentAmount(conn, userId, category, startDate, endDate);
+        }
+    }
+
+    @Override
+    public boolean recalculateSpentAmount(Connection conn, int userId, String category, LocalDate startDate, LocalDate endDate) throws SQLException {
         String normalizedCategory = CategoryMapper.normalize(category);
         String sumSql = "SELECT COALESCE(SUM(amount), 0.0) FROM expenses WHERE user_id = ? AND category = ? AND expense_date >= ? AND expense_date <= ?";
         String updateSql = "UPDATE budgets SET spent_amount = ? WHERE user_id = ? AND category = ? AND start_date = ? AND end_date = ?";
 
-        try (Connection conn = DBConnection.getConnection()) {
-            double totalSpent = 0.0;
-            try (PreparedStatement psSum = conn.prepareStatement(sumSql)) {
-                psSum.setInt(1, userId);
-                psSum.setString(2, normalizedCategory);
-                psSum.setDate(3, Date.valueOf(startDate));
-                psSum.setDate(4, Date.valueOf(endDate));
-                try (ResultSet rs = psSum.executeQuery()) {
-                    if (rs.next()) {
-                        totalSpent = rs.getDouble(1);
-                    }
+        double totalSpent = 0.0;
+        try (PreparedStatement psSum = conn.prepareStatement(sumSql)) {
+            psSum.setInt(1, userId);
+            psSum.setString(2, normalizedCategory);
+            psSum.setDate(3, Date.valueOf(startDate));
+            psSum.setDate(4, Date.valueOf(endDate));
+            try (ResultSet rs = psSum.executeQuery()) {
+                if (rs.next()) {
+                    totalSpent = rs.getDouble(1);
                 }
             }
+        }
 
-            try (PreparedStatement psUpdate = conn.prepareStatement(updateSql)) {
-                psUpdate.setDouble(1, totalSpent);
-                psUpdate.setInt(2, userId);
-                psUpdate.setString(3, normalizedCategory);
-                psUpdate.setDate(4, Date.valueOf(startDate));
-                psUpdate.setDate(5, Date.valueOf(endDate));
-                int rows = psUpdate.executeUpdate();
-                if (rows == 0) {
-                    // Fallback to update by user_id and category if exact date range didn't match
-                    String fallbackSql = "UPDATE budgets SET spent_amount = ? WHERE user_id = ? AND category = ? AND start_date <= ? AND end_date >= ?";
-                    try (PreparedStatement psFb = conn.prepareStatement(fallbackSql)) {
-                        psFb.setDouble(1, totalSpent);
-                        psFb.setInt(2, userId);
-                        psFb.setString(3, normalizedCategory);
-                        psFb.setDate(4, Date.valueOf(endDate));
-                        psFb.setDate(5, Date.valueOf(startDate));
-                        return psFb.executeUpdate() > 0;
-                    }
+        try (PreparedStatement psUpdate = conn.prepareStatement(updateSql)) {
+            psUpdate.setDouble(1, totalSpent);
+            psUpdate.setInt(2, userId);
+            psUpdate.setString(3, normalizedCategory);
+            psUpdate.setDate(4, Date.valueOf(startDate));
+            psUpdate.setDate(5, Date.valueOf(endDate));
+            int rows = psUpdate.executeUpdate();
+            if (rows == 0) {
+                // Fallback to update by user_id and category if exact date range didn't match
+                String fallbackSql = "UPDATE budgets SET spent_amount = ? WHERE user_id = ? AND category = ? AND start_date <= ? AND end_date >= ?";
+                try (PreparedStatement psFb = conn.prepareStatement(fallbackSql)) {
+                    psFb.setDouble(1, totalSpent);
+                    psFb.setInt(2, userId);
+                    psFb.setString(3, normalizedCategory);
+                    psFb.setDate(4, Date.valueOf(endDate));
+                    psFb.setDate(5, Date.valueOf(startDate));
+                    return psFb.executeUpdate() > 0;
                 }
-                return rows > 0;
             }
+            return rows > 0;
         }
     }
 
     @Override
     public boolean recalculateSpentAmountForMonth(int userId, String category, int month, int year) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            return recalculateSpentAmountForMonth(conn, userId, category, month, year);
+        }
+    }
+
+    @Override
+    public boolean recalculateSpentAmountForMonth(Connection conn, int userId, String category, int month, int year) throws SQLException {
         String normalizedCategory = CategoryMapper.normalize(category);
         LocalDate startOfMonth = LocalDate.of(year, month, 1);
         LocalDate endOfMonth = startOfMonth.plusMonths(1).minusDays(1);
@@ -298,32 +316,30 @@ public class BudgetDAOImpl implements BudgetDAO {
                 "     OR (MONTH(end_date) = ? AND YEAR(end_date) = ?) " +
                 "     OR (start_date <= ? AND end_date >= ?))";
 
-        try (Connection conn = DBConnection.getConnection()) {
-            double totalSpent = 0.0;
-            try (PreparedStatement psSum = conn.prepareStatement(sumSql)) {
-                psSum.setInt(1, userId);
-                psSum.setString(2, normalizedCategory);
-                psSum.setDate(3, Date.valueOf(startOfMonth));
-                psSum.setDate(4, Date.valueOf(endOfMonth));
-                try (ResultSet rs = psSum.executeQuery()) {
-                    if (rs.next()) {
-                        totalSpent = rs.getDouble(1);
-                    }
+        double totalSpent = 0.0;
+        try (PreparedStatement psSum = conn.prepareStatement(sumSql)) {
+            psSum.setInt(1, userId);
+            psSum.setString(2, normalizedCategory);
+            psSum.setDate(3, Date.valueOf(startOfMonth));
+            psSum.setDate(4, Date.valueOf(endOfMonth));
+            try (ResultSet rs = psSum.executeQuery()) {
+                if (rs.next()) {
+                    totalSpent = rs.getDouble(1);
                 }
             }
+        }
 
-            try (PreparedStatement psUpdate = conn.prepareStatement(updateSql)) {
-                psUpdate.setDouble(1, totalSpent);
-                psUpdate.setInt(2, userId);
-                psUpdate.setString(3, normalizedCategory);
-                psUpdate.setInt(4, month);
-                psUpdate.setInt(5, year);
-                psUpdate.setInt(6, month);
-                psUpdate.setInt(7, year);
-                psUpdate.setDate(8, Date.valueOf(startOfMonth));
-                psUpdate.setDate(9, Date.valueOf(endOfMonth));
-                return psUpdate.executeUpdate() > 0;
-            }
+        try (PreparedStatement psUpdate = conn.prepareStatement(updateSql)) {
+            psUpdate.setDouble(1, totalSpent);
+            psUpdate.setInt(2, userId);
+            psUpdate.setString(3, normalizedCategory);
+            psUpdate.setInt(4, month);
+            psUpdate.setInt(5, year);
+            psUpdate.setInt(6, month);
+            psUpdate.setInt(7, year);
+            psUpdate.setDate(8, Date.valueOf(startOfMonth));
+            psUpdate.setDate(9, Date.valueOf(endOfMonth));
+            return psUpdate.executeUpdate() > 0;
         }
     }
 

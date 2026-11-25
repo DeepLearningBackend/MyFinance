@@ -20,9 +20,15 @@ public class AuditLogDAOImpl implements AuditLogDAO {
 
     @Override
     public boolean log(int adminId, String action, Integer targetUserId) throws SQLException {
+        try (Connection conn = DBConnection.getConnection()) {
+            return log(conn, adminId, action, targetUserId);
+        }
+    }
+
+    @Override
+    public boolean log(Connection conn, int adminId, String action, Integer targetUserId) throws SQLException {
         String sql = "INSERT INTO audit_logs (admin_id, action, target_user) VALUES (?, ?, ?)";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, adminId);
             ps.setString(2, action);

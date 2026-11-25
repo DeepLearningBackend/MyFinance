@@ -1,6 +1,7 @@
 package com.myfinance.dao.interfaces;
 
 import com.myfinance.model.Expense;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,18 @@ public interface ExpenseDAO {
      * @throws SQLException if database error occurs
      */
     boolean save(Expense expense) throws SQLException;
+
+    /**
+     * Persists an Expense record using an existing database connection.
+     *
+     * @param conn database connection
+     * @param expense expense entity to insert
+     * @return true if inserted, false otherwise
+     * @throws SQLException if database error occurs
+     */
+    default boolean save(Connection conn, Expense expense) throws SQLException {
+        return save(expense);
+    }
 
     /**
      * Finds an expense by primary key ID.
@@ -148,6 +161,10 @@ public interface ExpenseDAO {
      */
     boolean update(Expense expense) throws SQLException;
 
+    default boolean update(Connection conn, Expense expense) throws SQLException {
+        return update(expense);
+    }
+
     /**
      * Deletes an expense by ID for an authorized user.
      *
@@ -157,6 +174,10 @@ public interface ExpenseDAO {
      * @throws SQLException if database error occurs
      */
     boolean delete(int id, int userId) throws SQLException;
+
+    default boolean delete(Connection conn, int id, int userId) throws SQLException {
+        return delete(id, userId);
+    }
 
     /**
      * Counts the total number of expense rows in the database (admin stat).

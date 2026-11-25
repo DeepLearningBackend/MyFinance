@@ -1,6 +1,7 @@
 package com.myfinance.dao.interfaces;
 
 import com.myfinance.model.User;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 
@@ -17,6 +18,10 @@ public interface UserDAO {
      * @throws SQLException if database error occurs
      */
     boolean save(User user) throws SQLException;
+
+    default boolean save(Connection conn, User user) throws SQLException {
+        return save(user);
+    }
 
     /**
      * Finds a user by primary key ID.
@@ -64,6 +69,10 @@ public interface UserDAO {
      */
     boolean update(User user) throws SQLException;
 
+    default boolean update(Connection conn, User user) throws SQLException {
+        return update(user);
+    }
+
     /**
      * Updates the active/inactive status of a user account.
      *
@@ -73,6 +82,10 @@ public interface UserDAO {
      * @throws SQLException if database error occurs
      */
     boolean updateStatus(int userId, User.Status status) throws SQLException;
+
+    default boolean updateStatus(Connection conn, int userId, User.Status status) throws SQLException {
+        return updateStatus(userId, status);
+    }
 
     /**
      * Updates the BCrypt-hashed password of a user account.
@@ -92,6 +105,10 @@ public interface UserDAO {
      * @throws SQLException if database error occurs
      */
     boolean delete(int id) throws SQLException;
+
+    default boolean delete(Connection conn, int id) throws SQLException {
+        return delete(id);
+    }
 
     /**
      * Returns total registered user count.

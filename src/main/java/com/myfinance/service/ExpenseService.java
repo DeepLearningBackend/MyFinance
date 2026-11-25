@@ -4,13 +4,17 @@ import com.myfinance.dao.impl.BudgetDAOImpl;
 import com.myfinance.dao.impl.ExpenseDAOImpl;
 import com.myfinance.dao.interfaces.BudgetDAO;
 import com.myfinance.dao.interfaces.ExpenseDAO;
+import com.myfinance.dao.interfaces.SmsDAO;
 import com.myfinance.exception.DatabaseException;
 import com.myfinance.model.Budget;
 import com.myfinance.model.Expense;
- import com.myfinance.model.FinanceOperation;
+import com.myfinance.model.FinanceOperation;
+import com.myfinance.model.SmsQueueItem;
 import com.myfinance.util.ApiResponse;
 import com.myfinance.util.CategoryMapper;
+import com.myfinance.util.DBConnection;
 
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.Collections;
@@ -53,16 +57,26 @@ public class ExpenseService implements FinanceOperation<Expense, ApiResponse<Exp
             return ApiResponse.error("Please provide valid expense title, positive amount, and date.");
         }
 
-        try {
-            boolean saved = expenseDAO.save(expense);
-            if (!saved) {
-                return ApiResponse.error("Could not save expense to database.");
+        try (Connection conn = DBConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                boolean saved = expenseDAO.save(conn, expense);
+                if (!saved) {
+                    conn.rollback();
+                    return ApiResponse.error("Could not save expense to database.");
+                }
+
+                // Sync with active category budget for month and year if present
+                syncBudgetAfterExpense(conn, expense.getUserId(), expense.getCategory(), expense.getExpenseDate());
+
+                conn.commit();
+                return ApiResponse.ok("Expense recorded successfully", expense);
+            } catch (Exception e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
             }
-
-            // Sync with active category budget for month and year if present
-            syncBudgetAfterExpense(expense.getUserId(), expense.getCategory(), expense.getExpenseDate());
-
-            return ApiResponse.ok("Expense recorded successfully", expense);
         } catch (SQLException e) {
             throw new DatabaseException("Error adding expense: " + e.getMessage(), e);
         }
@@ -80,22 +94,33 @@ public class ExpenseService implements FinanceOperation<Expense, ApiResponse<Exp
             return ApiResponse.error("Invalid expense details for update.");
         }
 
-        try {
-            Expense oldExpense = expenseDAO.findByIdAndUserId(expense.getId(), expense.getUserId());
-            if (oldExpense == null) {
-                return ApiResponse.error("Expense not found or unauthorized.");
-            }
-
-            boolean updated = expenseDAO.update(expense);
-            if (updated) {
-                // Sync old category budget and new category budget
-                syncBudgetAfterExpense(expense.getUserId(), oldExpense.getCategory(), oldExpense.getExpenseDate());
-                if (!oldExpense.getCategory().equalsIgnoreCase(expense.getCategory())) {
-                    syncBudgetAfterExpense(expense.getUserId(), expense.getCategory(), expense.getExpenseDate());
+        try (Connection conn = DBConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                Expense oldExpense = expenseDAO.findByIdAndUserId(expense.getId(), expense.getUserId());
+                if (oldExpense == null) {
+                    conn.rollback();
+                    return ApiResponse.error("Expense not found or unauthorized.");
                 }
-                return ApiResponse.ok("Expense updated successfully", expense);
+
+                boolean updated = expenseDAO.update(conn, expense);
+                if (updated) {
+                    // Sync old category budget and new category budget
+                    syncBudgetAfterExpense(conn, expense.getUserId(), oldExpense.getCategory(), oldExpense.getExpenseDate());
+                    if (!oldExpense.getCategory().equalsIgnoreCase(expense.getCategory())) {
+                        syncBudgetAfterExpense(conn, expense.getUserId(), expense.getCategory(), expense.getExpenseDate());
+                    }
+                    conn.commit();
+                    return ApiResponse.ok("Expense updated successfully", expense);
+                }
+                conn.rollback();
+                return ApiResponse.error("Failed to update expense.");
+            } catch (Exception e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
             }
-            return ApiResponse.error("Failed to update expense.");
         } catch (SQLException e) {
             throw new DatabaseException("Error updating expense: " + e.getMessage(), e);
         }
@@ -110,20 +135,74 @@ public class ExpenseService implements FinanceOperation<Expense, ApiResponse<Exp
      * @throws DatabaseException if persistence fails
      */
     public ApiResponse<Boolean> deleteExpense(int id, int userId) {
-        try {
-            Expense existing = expenseDAO.findByIdAndUserId(id, userId);
-            if (existing == null) {
-                return ApiResponse.error("Expense not found or unauthorized.");
-            }
+        try (Connection conn = DBConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                Expense existing = expenseDAO.findByIdAndUserId(id, userId);
+                if (existing == null) {
+                    conn.rollback();
+                    return ApiResponse.error("Expense not found or unauthorized.");
+                }
 
-            boolean deleted = expenseDAO.delete(id, userId);
-            if (deleted) {
-                syncBudgetAfterExpense(userId, existing.getCategory(), existing.getExpenseDate());
-                return ApiResponse.ok("Expense deleted successfully", true);
+                boolean deleted = expenseDAO.delete(conn, id, userId);
+                if (deleted) {
+                    syncBudgetAfterExpense(conn, userId, existing.getCategory(), existing.getExpenseDate());
+                    conn.commit();
+                    return ApiResponse.ok("Expense deleted successfully", true);
+                }
+                conn.rollback();
+                return ApiResponse.error("Failed to delete expense.");
+            } catch (Exception e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
             }
-            return ApiResponse.error("Failed to delete expense.");
         } catch (SQLException e) {
             throw new DatabaseException("Error deleting expense: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Confirms an SMS transaction and records an SMS_SYNC expense within a single transaction.
+     *
+     * @param smsId SMS queue record ID
+     * @param expense expense entity to record
+     * @param smsDAO SMS data access object
+     * @return ApiResponse with recorded expense or error
+     */
+    public ApiResponse<Expense> confirmSmsAndCreateExpense(int smsId, Expense expense, SmsDAO smsDAO) {
+        if (expense == null || !expense.validate()) {
+            return ApiResponse.error("Please provide valid expense title, positive amount, and date.");
+        }
+
+        try (Connection conn = DBConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                boolean saved = expenseDAO.save(conn, expense);
+                if (!saved) {
+                    conn.rollback();
+                    return ApiResponse.error("Could not save expense to database.");
+                }
+
+                syncBudgetAfterExpense(conn, expense.getUserId(), expense.getCategory(), expense.getExpenseDate());
+
+                boolean statusUpdated = smsDAO.updateStatus(conn, smsId, SmsQueueItem.Status.CONFIRMED);
+                if (!statusUpdated) {
+                    conn.rollback();
+                    return ApiResponse.error("Could not update SMS transaction status.");
+                }
+
+                conn.commit();
+                return ApiResponse.ok("Transaction confirmed and recorded as SMS_SYNC expense!", expense);
+            } catch (Exception e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
+        } catch (SQLException e) {
+            throw new DatabaseException("Error confirming SMS transaction: " + e.getMessage(), e);
         }
     }
 
@@ -256,6 +335,18 @@ public class ExpenseService implements FinanceOperation<Expense, ApiResponse<Exp
             return expenseDAO.getTotalSpentByUserId(userId);
         } catch (SQLException e) {
             throw new DatabaseException("Error calculating total spent: " + e.getMessage(), e);
+        }
+    }
+
+    private void syncBudgetAfterExpense(Connection conn, int userId, String category, LocalDate date) throws SQLException {
+        if (date == null) {
+            date = LocalDate.now();
+        }
+        String normalizedCategory = CategoryMapper.normalize(category);
+        budgetDAO.recalculateSpentAmountForMonth(conn, userId, normalizedCategory, date.getMonthValue(), date.getYear());
+        Budget budget = budgetDAO.findActiveByUserIdAndCategory(conn, userId, normalizedCategory, date);
+        if (budget != null) {
+            budgetDAO.recalculateSpentAmount(conn, userId, normalizedCategory, budget.getStartDate(), budget.getEndDate());
         }
     }
 

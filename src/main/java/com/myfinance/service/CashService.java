@@ -8,7 +8,9 @@ import com.myfinance.model.Category;
 import com.myfinance.model.FinanceOperation;
 import com.myfinance.util.ApiResponse;
 import com.myfinance.util.CategoryMapper;
+import com.myfinance.util.DBConnection;
 
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
@@ -94,19 +96,30 @@ public class CashService implements FinanceOperation<CashEntry, ApiResponse<Cash
         }
 
         // Guard: cannot spend more cash than available
-        try {
-            double available = cashDAO.getCashInHand(entry.getUserId());
-            if (entry.getAmount() > available) {
-                return ApiResponse.error(String.format(
-                        "Insufficient cash: you have ₹%.2f but tried to spend ₹%.2f.",
-                        available, entry.getAmount()));
-            }
+        try (Connection conn = DBConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                double available = cashDAO.getCashInHand(conn, entry.getUserId());
+                if (entry.getAmount() > available) {
+                    conn.rollback();
+                    return ApiResponse.error(String.format(
+                            "Insufficient cash: you have ₹%.2f but tried to spend ₹%.2f.",
+                            available, entry.getAmount()));
+                }
 
-            boolean saved = cashDAO.save(entry);
-            if (saved) {
-                return ApiResponse.ok("Cash expense recorded.", entry);
+                boolean saved = cashDAO.save(conn, entry);
+                if (saved) {
+                    conn.commit();
+                    return ApiResponse.ok("Cash expense recorded.", entry);
+                }
+                conn.rollback();
+                return ApiResponse.error("Failed to save cash entry.");
+            } catch (Exception e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
             }
-            return ApiResponse.error("Failed to save cash entry.");
         } catch (SQLException e) {
             throw new DatabaseException("Error recording cash expense: " + e.getMessage(), e);
         }
@@ -172,12 +185,22 @@ public class CashService implements FinanceOperation<CashEntry, ApiResponse<Cash
      * @throws DatabaseException on JDBC failure
      */
     public ApiResponse<Boolean> deleteEntry(int id, int userId) {
-        try {
-            boolean deleted = cashDAO.delete(id, userId);
-            if (deleted) {
-                return ApiResponse.ok("Cash entry removed.", true);
+        try (Connection conn = DBConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                boolean deleted = cashDAO.delete(conn, id, userId);
+                if (deleted) {
+                    conn.commit();
+                    return ApiResponse.ok("Cash entry removed.", true);
+                }
+                conn.rollback();
+                return ApiResponse.error("Entry not found or access denied.");
+            } catch (Exception e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
             }
-            return ApiResponse.error("Entry not found or access denied.");
         } catch (SQLException e) {
             throw new DatabaseException("Error deleting cash entry: " + e.getMessage(), e);
         }

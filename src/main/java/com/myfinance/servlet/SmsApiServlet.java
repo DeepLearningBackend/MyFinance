@@ -329,15 +329,12 @@ public class SmsApiServlet extends HttpServlet {
                 "Auto-synced via bank SMS: " + (item.getUpiRef() != null ? item.getUpiRef() : "")
         );
 
-        ApiResponse<Expense> expResult = expenseService.addExpense(expense);
+        ApiResponse<Expense> expResult = expenseService.confirmSmsAndCreateExpense(smsId, expense, smsDAO);
         if (!expResult.isSuccess()) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             out.print(new JSONObject(ApiResponse.error("Failed to add expense: " + expResult.getMessage())).toString());
             return;
         }
-
-        // Update SMS queue status to CONFIRMED
-        smsDAO.updateStatus(smsId, SmsQueueItem.Status.CONFIRMED);
 
         JSONObject resp = new JSONObject();
         resp.put("success", true);

@@ -1,5 +1,6 @@
 package com.myfinance.dao.interfaces;
 
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.List;
@@ -20,6 +21,10 @@ public interface AuditLogDAO {
      * @throws SQLException if database execution fails
      */
     boolean log(int adminId, String action, Integer targetUserId) throws SQLException;
+
+    default boolean log(Connection conn, int adminId, String action, Integer targetUserId) throws SQLException {
+        return log(adminId, action, targetUserId);
+    }
 
     /**
      * Retrieves the most recent audit log entries ordered newest first.

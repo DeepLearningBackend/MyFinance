@@ -4,6 +4,7 @@ import com.myfinance.dao.impl.AuditLogDAOImpl;
 import com.myfinance.dao.impl.SystemSettingsDAOImpl;
 import com.myfinance.dao.interfaces.AuditLogDAO;
 import com.myfinance.dao.interfaces.SystemSettingsDAO;
+import com.myfinance.util.DBConnection;
 import com.myfinance.util.SessionUtil;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -12,6 +13,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.List;
@@ -84,10 +86,19 @@ public class SecurityServlet extends HttpServlet {
         if (encryptionStandard != null) updates.put("encryption_standard", encryptionStandard);
         updates.put("ip_whitelist_enabled", ipWhitelistEnabled);
 
-        try {
-            systemSettingsDAO.updateSettings(updates, adminId);
-            auditLogDAO.log(adminId, "Updated platform security configuration and encryption policies", null);
-            SessionUtil.setFlashSuccess(request, "Security policies updated successfully.");
+        try (Connection conn = DBConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                systemSettingsDAO.updateSettings(conn, updates, adminId);
+                auditLogDAO.log(conn, adminId, "Updated platform security configuration and encryption policies", null);
+                conn.commit();
+                SessionUtil.setFlashSuccess(request, "Security policies updated successfully.");
+            } catch (Exception e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
         } catch (SQLException e) {
             SessionUtil.setFlashError(request, "Failed to update security settings: " + e.getMessage());
         }
