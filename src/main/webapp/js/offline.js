@@ -56,15 +56,22 @@ async function syncOfflineQueue() {
             formData.append('expenseDate', item.expenseDate);
             formData.append('description', item.description || '');
 
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
             const response = await fetch(item.endpoint || window.location.pathname, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-CSRF-Token': csrfToken
+                },
                 body: formData.toString()
             });
 
             if (response.ok) {
                 syncedCount++;
             } else {
+                if (response.status === 403) {
+                    console.warn('Offline sync: session expired or invalid CSRF token (HTTP 403). Items retained in queue.');
+                }
                 remaining.push(item);
             }
         } catch (e) {

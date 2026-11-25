@@ -12,6 +12,16 @@
         <listener-class>com.myfinance.listener.AppStartupListener</listener-class>
     </listener>
 
+    <!-- CSRF Protection Filter -->
+    <filter>
+        <filter-name>CsrfFilter</filter-name>
+        <filter-class>com.myfinance.filter.CsrfFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>CsrfFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+    </filter-mapping>
+
     <!-- 1. Authentication & Session Servlet -->
     <servlet>
         <servlet-name>AuthServlet</servlet-name>

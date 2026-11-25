@@ -1,5 +1,6 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<meta name="csrf-token" content="${csrfToken}">
 
 <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleSidebar()"></div>
 
@@ -80,8 +81,8 @@
             </div>
         </a>
 
-        <%-- TODO CSRF --%>
         <form method="post" action="${pageContext.request.contextPath}/logout" style="margin: 0; padding: 0;">
+            <input type="hidden" name="csrfToken" value="${csrfToken}">
             <button type="submit" class="btn btn-secondary btn-sm" style="width: 100%; justify-content: center; margin-top: 4px;">
                 <span>🚪 Sign Out</span>
             </button>

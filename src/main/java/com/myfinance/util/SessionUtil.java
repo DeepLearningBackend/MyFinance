@@ -40,6 +40,7 @@ public final class SessionUtil {
             request.changeSessionId();
         }
         HttpSession session = request.getSession(true);
+        CsrfUtil.resetToken(request);
         session.setAttribute(SESSION_USER, user);
         session.setAttribute(SESSION_USER_ID, user.getId());
         session.setAttribute(SESSION_USER_NAME, user.getName());

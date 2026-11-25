@@ -182,6 +182,7 @@
                                             <td style="text-align: center; white-space: nowrap;">
                                                 <form action="${pageContext.request.contextPath}/expenses" method="post" style="display: inline;"
                                                       onsubmit="return confirm('Are you sure you want to delete this expense?');">
+                                                    <input type="hidden" name="csrfToken" value="${csrfToken}">
                                                     <input type="hidden" name="action" value="delete">
                                                     <input type="hidden" name="id" value="${exp.id}">
                                                     <button type="submit" class="btn btn-danger btn-sm" title="Delete Expense">
@@ -211,6 +212,7 @@
                         </div>
 
                         <form action="${pageContext.request.contextPath}/expenses" method="post" id="expenseForm">
+                            <input type="hidden" name="csrfToken" value="${csrfToken}">
                             <input type="hidden" name="action" value="add">
 
                             <div class="form-group">
@@ -303,6 +305,7 @@
                         Cancel
                     </button>
                     <form action="${pageContext.request.contextPath}/expenses" method="post" style="margin: 0;">
+                        <input type="hidden" name="csrfToken" value="${csrfToken}">
                         <input type="hidden" name="action" value="add">
                         <input type="hidden" name="force" value="true">
                         <input type="hidden" name="title" value="<c:out value="${pendingTitle}"/>">
@@ -345,7 +348,10 @@
             suggestTimeout = setTimeout(() => {
                 fetch('${pageContext.request.contextPath}/expenses', {
                     method: 'POST',
-                    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || ''
+                    },
                     body: 'action=suggest&title=' + encodeURIComponent(title)
                 })
                 .then(r => r.json())

@@ -115,6 +115,7 @@
                                         </span>
                                         <form action="${pageContext.request.contextPath}/budgets" method="post" style="display: inline;"
                                               onsubmit="return confirm('Remove budget limit for ${b.category}?');">
+                                            <input type="hidden" name="csrfToken" value="${csrfToken}">
                                             <input type="hidden" name="action" value="delete">
                                             <input type="hidden" name="id" value="${b.id}">
                                             <button type="submit" class="btn btn-danger btn-sm" title="Delete Budget">🗑️</button>
@@ -180,6 +181,7 @@
                         </div>
 
                         <form action="${pageContext.request.contextPath}/budgets" method="post" id="budgetForm">
+                            <input type="hidden" name="csrfToken" value="${csrfToken}">
                             <input type="hidden" name="action" value="create">
 
                             <div class="form-group">

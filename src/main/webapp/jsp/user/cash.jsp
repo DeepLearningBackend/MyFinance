@@ -257,6 +257,7 @@
                         <div id="panel-add">
                             <div class="form-card-title">💸 Record Cash Expense</div>
                             <form action="${pageContext.request.contextPath}/cash" method="post" id="cashAddForm">
+                                <input type="hidden" name="csrfToken" value="${csrfToken}">
                                 <input type="hidden" name="action" value="add">
 
                                 <div class="form-group">
@@ -303,6 +304,7 @@
                                 This resets your running balance to this amount.
                             </p>
                             <form action="${pageContext.request.contextPath}/cash" method="post">
+                                <input type="hidden" name="csrfToken" value="${csrfToken}">
                                 <input type="hidden" name="action" value="set-balance">
                                 <div class="form-group">
                                     <label class="form-label" for="openingBal">Cash in Hand (₹) *</label>
@@ -325,6 +327,7 @@
                                 it against your logged entries and flag any discrepancy.
                             </p>
                             <form action="${pageContext.request.contextPath}/cash" method="post">
+                                <input type="hidden" name="csrfToken" value="${csrfToken}">
                                 <input type="hidden" name="action" value="reconcile">
                                 <div class="form-group">
                                     <label class="form-label" for="recOpening">Opening Balance (₹) *</label>
@@ -407,6 +410,7 @@
                                         <form action="${pageContext.request.contextPath}/cash" method="post"
                                               style="display:inline;"
                                               onsubmit="return confirm('Remove this cash entry?');">
+                                            <input type="hidden" name="csrfToken" value="${csrfToken}">
                                             <input type="hidden" name="action" value="delete">
                                             <input type="hidden" name="id"     value="${entry.id}">
                                             <button type="submit" class="entry-delete-btn" title="Delete">🗑️</button>

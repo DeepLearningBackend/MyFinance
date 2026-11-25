@@ -121,6 +121,7 @@
                                         <span class="goal-milestone-pill">${item.milestoneBadge}</span>
                                         <form action="${pageContext.request.contextPath}/goals" method="post" style="display: inline;"
                                               onsubmit="return confirm('Remove goal \'${g.title}\'?');">
+                                            <input type="hidden" name="csrfToken" value="${csrfToken}">
                                             <input type="hidden" name="action" value="delete">
                                             <input type="hidden" name="id" value="${g.id}">
                                             <button type="submit" class="btn btn-danger btn-sm" title="Delete Goal">🗑️</button>
@@ -153,6 +154,7 @@
                                 <c:if test="${!item.isAchieved}">
                                     <form action="${pageContext.request.contextPath}/goals" method="post" 
                                           style="display: flex; gap: 8px; align-items: center; padding-top: 12px; border-top: 1px solid var(--border-subtle);">
+                                        <input type="hidden" name="csrfToken" value="${csrfToken}">
                                         <input type="hidden" name="action" value="add-savings">
                                         <input type="hidden" name="goalId" value="${g.id}">
                                         
@@ -184,6 +186,7 @@
                         </div>
 
                         <form action="${pageContext.request.contextPath}/goals" method="post" id="goalForm">
+                            <input type="hidden" name="csrfToken" value="${csrfToken}">
                             <input type="hidden" name="action" value="create">
 
                             <div class="form-group">

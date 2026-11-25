@@ -83,6 +83,7 @@
                         </h3>
 
                         <form action="${pageContext.request.contextPath}/profile" method="post">
+                            <input type="hidden" name="csrfToken" value="${csrfToken}">
                             <input type="hidden" name="action" value="update-profile">
 
                             <div class="form-group" style="margin-bottom: 16px;">
@@ -130,6 +131,7 @@
                                     📋 Copy
                                 </button>
                                 <form action="${pageContext.request.contextPath}/profile" method="post" style="margin: 0;" onsubmit="return confirm('Regenerating will invalidate your old token. Continue?');">
+                                    <input type="hidden" name="csrfToken" value="${csrfToken}">
                                     <input type="hidden" name="action" value="regenerate-token">
                                     <button type="submit" class="btn btn-outline btn-sm" title="Regenerate Token">
                                         🔄 Regenerate

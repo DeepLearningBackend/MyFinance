@@ -106,6 +106,7 @@
                                             <td style="color: var(--text-muted);">${u.email}</td>
                                             <td>
                                                 <form action="${pageContext.request.contextPath}/admin/users" method="post" style="display: inline;">
+                                                    <input type="hidden" name="csrfToken" value="${csrfToken}">
                                                     <input type="hidden" name="action" value="update-role">
                                                     <input type="hidden" name="userId" value="${u.id}">
                                                     <input type="hidden" name="role" value="${u.admin ? 'USER' : 'ADMIN'}">
@@ -117,6 +118,7 @@
                                             </td>
                                             <td>
                                                 <form action="${pageContext.request.contextPath}/admin/users" method="post" style="display: inline;">
+                                                    <input type="hidden" name="csrfToken" value="${csrfToken}">
                                                     <input type="hidden" name="action" value="toggle-status">
                                                     <input type="hidden" name="userId" value="${u.id}">
                                                     <input type="hidden" name="status" value="${u.active ? 'INACTIVE' : 'ACTIVE'}">
@@ -135,6 +137,7 @@
                                                     <c:otherwise>
                                                         <form action="${pageContext.request.contextPath}/admin/users" method="post" style="display: inline;"
                                                               onsubmit="return confirm('Permanently delete account ${u.email}? This action cannot be undone.');">
+                                                            <input type="hidden" name="csrfToken" value="${csrfToken}">
                                                             <input type="hidden" name="action" value="delete">
                                                             <input type="hidden" name="userId" value="${u.id}">
                                                             <button type="submit" class="btn btn-danger btn-sm" title="Delete User">
@@ -159,6 +162,7 @@
                         </div>
 
                         <form action="${pageContext.request.contextPath}/admin/users" method="post">
+                            <input type="hidden" name="csrfToken" value="${csrfToken}">
                             <input type="hidden" name="action" value="create">
 
                             <div class="form-group">

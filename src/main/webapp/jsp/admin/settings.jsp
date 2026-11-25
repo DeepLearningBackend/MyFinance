@@ -47,6 +47,7 @@
                         </div>
 
                         <form action="${pageContext.request.contextPath}/admin/settings" method="post">
+                            <input type="hidden" name="csrfToken" value="${csrfToken}">
                             <div class="form-group">
                                 <label class="form-label" for="platform_name">Platform Name</label>
                                 <input type="text" id="platform_name" name="platform_name" class="form-control" 

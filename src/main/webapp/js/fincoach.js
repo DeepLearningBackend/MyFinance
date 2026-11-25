@@ -74,12 +74,15 @@
         const params = new URLSearchParams();
         params.append('question', text);
 
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+
         fetch(endpoint, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/x-www-form-urlencoded',
                 'X-Requested-With': 'XMLHttpRequest',
-                'Accept': 'application/json'
+                'Accept': 'application/json',
+                'X-CSRF-Token': csrfToken
             },
             body: params.toString()
         })

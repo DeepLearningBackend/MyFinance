@@ -86,6 +86,7 @@
                         </div>
 
                         <form action="${pageContext.request.contextPath}/admin/security" method="post">
+                            <input type="hidden" name="csrfToken" value="${csrfToken}">
                             <div class="form-group">
                                 <label class="form-label" for="session_timeout">HTTP Session Expiry (Minutes)</label>
                                 <input type="number" id="session_timeout" name="session_timeout" class="form-control" 

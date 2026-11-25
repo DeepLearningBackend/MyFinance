@@ -229,6 +229,7 @@
                             <%-- Refresh button --%>
                             <form method="post" action="${pageContext.request.contextPath}/personality"
                                   style="margin-top: 24px; text-align: center;">
+                                <input type="hidden" name="csrfToken" value="${csrfToken}"/>
                                 <input type="hidden" name="action" value="refresh"/>
                                 <button type="submit" class="btn btn-secondary btn-sm">
                                     🔄 Recalculate Personality
