@@ -78,5 +78,8 @@ public class AppStartupListener implements ServletContextListener {
         if (smsThread != null) {
             smsThread.interrupt();
         }
+        // Shut down the HikariCP connection pool cleanly after all threads stop
+        com.myfinance.util.DBConnection.shutdown();
+        LOGGER.info("HikariCP connection pool shut down.");
     }
 }

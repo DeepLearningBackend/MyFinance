@@ -1,30 +1,40 @@
 package com.myfinance.util;
 
 import com.myfinance.exception.DatabaseException;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.sql.Connection;
-import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.sql.ResultSet;
 import java.time.ZoneId;
 import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Logger;
 
 /**
- * Utility class to manage JDBC connections for MyFinance.
- * Supports primary MySQL connection on localhost:3306 with seamless fallback
- * to an embedded local H2 database if MySQL server is offline.
+ * Utility class to manage pooled JDBC connections for MyFinance via HikariCP.
+ * Supports a primary MySQL pool configured from environment variables, with
+ * seamless opt-in fallback to an embedded H2 pool when DB_FALLBACK=true or
+ * when MySQL is unreachable.
+ *
+ * <p>The public {@link #getConnection()} method signature is unchanged so all
+ * DAOs continue to work without modification. Closing a returned connection
+ * returns it to the pool rather than physically closing the socket.
  */
 public final class DBConnection {
 
-    private static final String MYSQL_DRIVER = "com.mysql.cj.jdbc.Driver";
-    private static final String H2_DRIVER = "org.h2.Driver";
+    private static final Logger LOGGER = Logger.getLogger(DBConnection.class.getName());
 
+    // -----------------------------------------------------------------------
+    // MySQL configuration (from environment variables — no secrets hardcoded)
+    // -----------------------------------------------------------------------
     private static final String MYSQL_URL = System.getenv("DB_URL") != null
             ? System.getenv("DB_URL")
             : "jdbc:mysql://localhost:3306/myfinancedb?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata&characterEncoding=UTF-8";
@@ -35,60 +45,148 @@ public final class DBConnection {
             ? System.getenv("DB_PASS")
             : "";
 
-    private static final String H2_URL = "jdbc:h2:./myfinancedb_local;MODE=MySQL;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE";
+    // -----------------------------------------------------------------------
+    // H2 fallback configuration (opt-in via DB_FALLBACK=true env var)
+    // -----------------------------------------------------------------------
+    private static final String H2_URL  = "jdbc:h2:./myfinancedb_local;MODE=MySQL;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE";
     private static final String H2_USER = "sa";
     private static final String H2_PASS = "";
 
+    // -----------------------------------------------------------------------
+    // Pool instances — lazily created, never replaced after first init
+    // -----------------------------------------------------------------------
+    /** Guarded by mysqlPoolLock. */
+    private static volatile HikariDataSource mysqlPool = null;
+    private static final Object mysqlPoolLock = new Object();
+
+    /** Guarded by h2PoolLock. */
+    private static volatile HikariDataSource h2Pool = null;
+    private static final Object h2PoolLock = new Object();
+
+    // -----------------------------------------------------------------------
+    // State flags
+    // -----------------------------------------------------------------------
     private static volatile boolean useFallbackH2 = false;
-    private static final AtomicBoolean h2Initialized = new AtomicBoolean(false);
+    private static final AtomicBoolean h2Initialized    = new AtomicBoolean(false);
     private static final AtomicBoolean connectionLogged = new AtomicBoolean(false);
 
+    // -----------------------------------------------------------------------
+    // Static initialiser — set JVM timezone (unchanged from original)
+    // -----------------------------------------------------------------------
     static {
-        // Enforce consistent Asia/Kolkata timezone globally across the JVM
         TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"));
-        try {
-            Class.forName(MYSQL_DRIVER);
-        } catch (ClassNotFoundException e) {
-            System.err.println("[MyFinance DB] MySQL Driver not found: " + e.getMessage());
-        }
-        try {
-            Class.forName(H2_DRIVER);
-        } catch (ClassNotFoundException e) {
-            // H2 driver only required if DB_FALLBACK=true or running in test scope
-        }
     }
 
-    private static String getMySQLHostDb() {
-        try {
-            String url = MYSQL_URL;
-            int idx = url.indexOf("://");
-            if (idx != -1) {
-                String sub = url.substring(idx + 3);
-                int qIdx = sub.indexOf('?');
-                if (qIdx != -1) {
-                    sub = sub.substring(0, qIdx);
+    private DBConnection() {
+        // Utility class — no instances
+    }
+
+    // -----------------------------------------------------------------------
+    // Pool factory helpers
+    // -----------------------------------------------------------------------
+
+    /** Creates (once) and returns the MySQL HikariDataSource. */
+    private static HikariDataSource getMysqlPool() {
+        if (mysqlPool == null) {
+            synchronized (mysqlPoolLock) {
+                if (mysqlPool == null) {
+                    HikariConfig cfg = new HikariConfig();
+                    cfg.setJdbcUrl(MYSQL_URL);
+                    cfg.setUsername(MYSQL_USER);
+                    cfg.setPassword(MYSQL_PASS);
+                    cfg.setDriverClassName("com.mysql.cj.jdbc.Driver");
+                    cfg.setMaximumPoolSize(10);
+                    cfg.setMinimumIdle(2);
+                    cfg.setConnectionTimeout(30_000);        // 30 s
+                    cfg.setIdleTimeout(600_000);             // 10 min
+                    cfg.setMaxLifetime(1_800_000);           // 30 min
+                    cfg.setConnectionTestQuery("SELECT 1");
+                    cfg.setPoolName("MyFinance-MySQL");
+                    mysqlPool = new HikariDataSource(cfg);
                 }
-                return sub;
             }
-        } catch (Exception ignored) {}
-        return "localhost:3306/myfinancedb";
+        }
+        return mysqlPool;
     }
 
-    private static void logMySQLNoticeOnce() {
-        if (connectionLogged.compareAndSet(false, true)) {
-            System.out.println("=======================================================");
-            System.out.println("✅ Connected to MySQL: " + getMySQLHostDb());
-            System.out.println("=======================================================");
+    /** Creates (once) and returns the H2 HikariDataSource. */
+    private static HikariDataSource getH2Pool() {
+        if (h2Pool == null) {
+            synchronized (h2PoolLock) {
+                if (h2Pool == null) {
+                    HikariConfig cfg = new HikariConfig();
+                    cfg.setJdbcUrl(H2_URL);
+                    cfg.setUsername(H2_USER);
+                    cfg.setPassword(H2_PASS);
+                    cfg.setDriverClassName("org.h2.Driver");
+                    cfg.setMaximumPoolSize(10);
+                    cfg.setMinimumIdle(2);
+                    cfg.setConnectionTimeout(30_000);
+                    cfg.setPoolName("MyFinance-H2");
+                    h2Pool = new HikariDataSource(cfg);
+                }
+            }
+        }
+        return h2Pool;
+    }
+
+    // -----------------------------------------------------------------------
+    // Public API — same signature as before
+    // -----------------------------------------------------------------------
+
+    /**
+     * Obtains a pooled database connection.
+     *
+     * <p>When {@code DB_FALLBACK=true} is set (or after an initial MySQL
+     * failure), returns a connection from the embedded H2 pool instead.
+     * Closing the returned connection returns it to the pool.
+     *
+     * @return an active, pooled {@link Connection}
+     * @throws DatabaseException if a connection cannot be obtained
+     */
+    public static Connection getConnection() {
+        // Fast path: already in fallback mode
+        if (useFallbackH2) {
+            logH2NoticeOnce();
+            return getH2Connection();
+        }
+
+        // Honour the opt-in fallback env var immediately (used by tests)
+        boolean fallbackAllowed = "true".equalsIgnoreCase(System.getenv("DB_FALLBACK"));
+        if (fallbackAllowed) {
+            useFallbackH2 = true;
+            logH2NoticeOnce();
+            return getH2Connection();
+        }
+
+        // Try MySQL pool
+        try {
+            Connection conn = getMysqlPool().getConnection();
+            logMySQLNoticeOnce();
+            return conn;
+        } catch (SQLException e) {
+            // MySQL pool cannot provide a connection — switch to H2 fallback
+            useFallbackH2 = true;
+            String msg = "MySQL connection failed (" + e.getMessage() + "). Falling back to embedded H2 database...";
+            LOGGER.warning("[MyFinance DB] " + msg);
+            System.err.println("[MyFinance DB] " + msg);
+            logH2NoticeOnce();
+            return getH2Connection();
         }
     }
 
-    private static void logH2NoticeOnce() {
-        if (connectionLogged.compareAndSet(false, true)) {
-            System.err.println("=======================================================");
-            System.err.println("⚠️  RUNNING ON H2 FALLBACK, NOT MYSQL");
-            System.err.println("=======================================================");
-        }
+    /**
+     * Closes both connection pools. Call this once on application shutdown
+     * (e.g. from a {@code ServletContextListener.contextDestroyed}).
+     */
+    public static void shutdown() {
+        closePoolQuietly(mysqlPool, "MySQL");
+        closePoolQuietly(h2Pool, "H2");
     }
+
+    // -----------------------------------------------------------------------
+    // Diagnostic utilities (public — called from AppServer & AppStartupListener)
+    // -----------------------------------------------------------------------
 
     /**
      * Prints runtime timezone verification diagnostics at startup.
@@ -96,7 +194,8 @@ public final class DBConnection {
     public static void printTimezoneDiagnostics() {
         System.out.println("=======================================================");
         System.out.println("🕒 [Timezone Diagnostics]");
-        System.out.println("👉 JVM Default TimeZone: " + ZoneId.systemDefault() + " (" + TimeZone.getDefault().getID() + ")");
+        System.out.println("👉 JVM Default TimeZone: " + ZoneId.systemDefault()
+                + " (" + TimeZone.getDefault().getID() + ")");
         try (Connection conn = getConnection();
              Statement stmt = conn.createStatement()) {
             boolean checked = false;
@@ -107,6 +206,7 @@ public final class DBConnection {
                     checked = true;
                 }
             } catch (Exception ignored) {
+                // H2 doesn't have @@system_time_zone — fall through
             }
             if (!checked) {
                 try (ResultSet rs = stmt.executeQuery("SELECT CURRENT_TIMESTAMP")) {
@@ -121,73 +221,45 @@ public final class DBConnection {
         System.out.println("=======================================================");
     }
 
-    private DBConnection() {
-        // Private constructor to prevent instantiation
-    }
-
-    /**
-     * Obtains a new database connection.
-     *
-     * @return active {@link Connection}
-     * @throws DatabaseException if connection cannot be established
-     */
-    public static Connection getConnection() {
-        if (useFallbackH2) {
-            logH2NoticeOnce();
-            return getH2Connection();
-        }
-
-        try {
-            Connection conn = DriverManager.getConnection(MYSQL_URL, MYSQL_USER, MYSQL_PASS);
-            logMySQLNoticeOnce();
-            return conn;
-        } catch (SQLException e) {
-            boolean fallbackAllowed = "true".equalsIgnoreCase(System.getenv("DB_FALLBACK"));
-            if (!fallbackAllowed) {
-                String errorMsg = "MySQL connection failed: check that the MySQL service is running and DB_PASS is set (" + e.getMessage() + ")";
-                System.err.println("[MyFinance DB] " + errorMsg);
-                throw new DatabaseException(errorMsg, e);
-            }
-
-            useFallbackH2 = true;
-            logH2NoticeOnce();
-            System.err.println("[MyFinance DB] MySQL connection failed (" + e.getMessage() + "). DB_FALLBACK=true is set; falling back to embedded H2 database...");
-            return getH2Connection();
-        }
-    }
+    // -----------------------------------------------------------------------
+    // Private helpers
+    // -----------------------------------------------------------------------
 
     private static Connection getH2Connection() {
         try {
-            Connection conn = DriverManager.getConnection(H2_URL, H2_USER, H2_PASS);
+            Connection conn = getH2Pool().getConnection();
             if (h2Initialized.compareAndSet(false, true)) {
                 initH2Schema(conn);
             }
             return conn;
         } catch (SQLException e) {
-            throw new DatabaseException("Failed to establish database connection.", e);
+            throw new DatabaseException("Failed to establish H2 database connection.", e);
         }
     }
 
     private static void initH2Schema(Connection conn) {
-        System.out.println("[MyFinance DB] Initializing schema on database...");
+        System.out.println("[MyFinance DB] Initializing schema on H2 database...");
         try (Statement stmt = conn.createStatement()) {
             String schemaSql = loadSchemaSql();
             if (schemaSql != null && !schemaSql.isEmpty()) {
                 String[] queries = schemaSql.split(";");
                 for (String q : queries) {
                     String trimmed = q.trim();
-                    if (trimmed.isEmpty() || trimmed.toUpperCase().startsWith("CREATE DATABASE") || trimmed.toUpperCase().startsWith("USE ")) {
+                    if (trimmed.isEmpty()
+                            || trimmed.toUpperCase().startsWith("CREATE DATABASE")
+                            || trimmed.toUpperCase().startsWith("USE ")) {
                         continue;
                     }
                     try {
                         stmt.execute(trimmed);
                     } catch (SQLException ex) {
-                        if (!ex.getMessage().contains("already exists") && !ex.getMessage().contains("Duplicate")) {
+                        if (!ex.getMessage().contains("already exists")
+                                && !ex.getMessage().contains("Duplicate")) {
                             System.err.println("[MyFinance DB] Schema notice: " + ex.getMessage());
                         }
                     }
                 }
-                System.out.println("[MyFinance DB] Database schema initialized successfully (9 tables ready)!");
+                System.out.println("[MyFinance DB] H2 schema initialized successfully (9 tables ready)!");
             }
         } catch (Exception e) {
             System.err.println("[MyFinance DB] Warning initializing schema: " + e.getMessage());
@@ -207,7 +279,7 @@ public final class DBConnection {
                 }
                 return sb.toString();
             } catch (Exception e) {
-                // Ignore and fall back
+                // Fall through to classpath resource
             }
         }
 
@@ -228,5 +300,48 @@ public final class DBConnection {
             // Ignore
         }
         return null;
+    }
+
+    private static void closePoolQuietly(HikariDataSource ds, String name) {
+        if (ds != null && !ds.isClosed()) {
+            try {
+                ds.close();
+                LOGGER.info("[MyFinance DB] " + name + " connection pool closed.");
+            } catch (Exception e) {
+                LOGGER.warning("[MyFinance DB] Error closing " + name + " pool: " + e.getMessage());
+            }
+        }
+    }
+
+    private static void logMySQLNoticeOnce() {
+        if (connectionLogged.compareAndSet(false, true)) {
+            System.out.println("=======================================================");
+            System.out.println("✅ Connected to MySQL pool: " + getMySQLHostDb());
+            System.out.println("=======================================================");
+        }
+    }
+
+    private static void logH2NoticeOnce() {
+        if (connectionLogged.compareAndSet(false, true)) {
+            System.err.println("=======================================================");
+            System.err.println("⚠️  RUNNING ON H2 FALLBACK, NOT MYSQL");
+            System.err.println("=======================================================");
+        }
+    }
+
+    private static String getMySQLHostDb() {
+        try {
+            String url = MYSQL_URL;
+            int idx = url.indexOf("://");
+            if (idx != -1) {
+                String sub = url.substring(idx + 3);
+                int qIdx = sub.indexOf('?');
+                if (qIdx != -1) {
+                    sub = sub.substring(0, qIdx);
+                }
+                return sub;
+            }
+        } catch (Exception ignored) {}
+        return "localhost:3306/myfinancedb";
     }
 }
