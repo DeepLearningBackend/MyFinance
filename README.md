@@ -23,8 +23,9 @@ MyFinance 2.0 is a team project developed by four members.
 11. [Servlets and web layer](#servlets-and-web-layer)
 12. [Security and coding rules](#security-and-coding-rules)
 13. [Testing](#testing)
-14. [Known limitations](#known-limitations)
-15. [Possible improvements](#possible-improvements)
+14. [Team](#team)
+15. [Known limitations](#known-limitations)
+16. [Possible improvements](#possible-improvements)
 
 ---
 
@@ -99,16 +100,19 @@ flowchart TD
 |---|---|
 | Language | Java 17 |
 | Web layer | Jakarta Servlet 6.0 and JSP with JSTL |
-| Data access | Plain JDBC with the DAO pattern (MySQL Connector/J 8.0.33) |
+| Data access | Plain JDBC with the DAO pattern (MySQL Connector/J 8.0.33) and HikariCP connection pool |
 | Database | MySQL 8.0 |
-| Passwords and sessions | BCrypt (jBCrypt 0.4) and HttpSession |
+| Monetary values | `BigDecimal` in Java, `DECIMAL(12,2)` in MySQL |
+| Passwords and sessions | BCrypt (jBCrypt 0.4), HttpSession with ID regeneration and SameSite=Lax cookie |
+| Security | CSRF filter on state-changing requests, POST-only logout, X-API-Token webhook auth |
+| Transactions | Multi-write JDBC transactions with rollback on failure |
 | JSON | org.json |
 | Background work | Java threads (`Runnable`) |
 | Frontend | HTML, CSS, vanilla JavaScript, Canvas API for charts |
 | AI (optional) | Google Gemini API |
 | Build | Maven (WAR packaging) |
 | Server | Embedded Apache Tomcat 10.1, started from `AppServer.java` |
-| Tests | JUnit 5 |
+| Tests | JUnit 5 with embedded H2 |
 
 Required software:
 
@@ -136,7 +140,7 @@ cd MyFinance
 
 **Step 2. Create the database**
 
-Start MySQL and run the schema file. It creates the `myfinancedb` database and its 9 tables.
+Start MySQL and run the schema file. It creates the `myfinancedb` database and its 9 tables with `DECIMAL(12,2)` columns for all monetary amounts.
 
 ```
 mysql -u root -p < database/schema.sql
@@ -144,7 +148,11 @@ mysql -u root -p < database/schema.sql
 
 The file can also be opened and run in MySQL Workbench. Afterwards `myfinancedb` contains 9 tables.
 
-Note: the script drops and recreates all 9 tables (`DROP TABLE IF EXISTS`), so any existing data in them is deleted. It also inserts the default system settings and one admin account (see Step 5).
+Note: the script drops and recreates all 9 tables (`DROP TABLE IF EXISTS`), so any existing data in them is deleted. It also inserts the default system settings and one admin account (see Step 5). For existing databases created with earlier schema versions, run `database/migrate-to-decimal.sql` to alter existing tables to `DECIMAL(12,2)` without dropping data:
+
+```
+mysql -u root -p myfinancedb < database/migrate-to-decimal.sql
+```
 
 **Step 3. Set the environment variables**
 
@@ -171,7 +179,7 @@ export GEMINI_API_KEY="your-gemini-key"
 | `DB_PASS` | MySQL password | empty, so set it if the MySQL user has a password |
 | `GEMINI_API_KEY` | Key for the AI mode of FinCoach | none, FinCoach then answers general questions with a built-in educational text |
 
-The application connects to MySQL only. If MySQL is not running or the password is wrong, it stops with an error message that says what to check.
+The application uses HikariCP for connection pooling. It connects to MySQL by default. If MySQL is not running or the password is wrong, `DBConnection` logs diagnostics and will fall back to an in-memory H2 database with a warning when `DB_FALLBACK=true` (used automatically during unit tests). For normal production runs, set `DB_PASS` so Tomcat connects to your MySQL instance.
 
 **Step 4. Start the application**
 
@@ -179,7 +187,7 @@ The application connects to MySQL only. If MySQL is not running or the password 
 mvn exec:java
 ```
 
-This starts the embedded Tomcat from `com.myfinance.AppServer` on port 8080 with the context path `/myfinance`. The `main` method of `AppServer.java` can also be run directly from an IDE. The console prints the local address and the Wi-Fi address of the machine.
+This starts the embedded Tomcat from `com.myfinance.AppServer` on port 8080 with the context path `/myfinance`. The server configures Tomcat's `Rfc6265CookieProcessor` with `SameSite=Lax` on session cookies. If port 8080 is already in use, it exits with a clear error message. The `main` method of `AppServer.java` can also be run directly from an IDE. The console prints the local address and the Wi-Fi address of the machine.
 
 Open:
 
@@ -330,34 +338,36 @@ Further sample messages are in `sample-sms.txt`. The Expenses page also has a pa
 
 ```
 src/main/java/com/myfinance/
-├── AppServer.java            starts the embedded Tomcat (port 8080, context /myfinance)
-├── model/                    entities and data classes
+├── AppServer.java            starts embedded Tomcat 10.1 (port 8080, context /myfinance, SameSite=Lax)
+├── model/                    entities and data classes (all monetary values use BigDecimal)
 │   ├── BaseEntity.java       abstract parent of User, Expense, Budget, Goal, CashEntry, SmsQueueItem, SpendingPersonality
 │   ├── FinanceOperation.java generic interface implemented by four services
 │   └── ...                   Category, SpendGuardAlert, PersonalityReport
 ├── dao/
-│   ├── interfaces/           8 DAO interfaces
+│   ├── interfaces/           8 DAO interfaces (supporting transactional Connection overloads)
 │   └── impl/                 8 JDBC implementations
-├── service/                  business logic (11 classes)
+├── service/                  business logic (11 classes with single-connection JDBC transactions)
 ├── servlet/                  10 servlets, plus 4 admin servlets in servlet/admin
+├── filter/                   CsrfFilter (enforces CSRF tokens on state-changing requests)
 ├── thread/                   BudgetAlertThread, SmsProcessorThread
-├── listener/                 AppStartupListener starts and stops the threads
+├── listener/                 AppStartupListener starts worker threads and registers HikariCP shutdown
 ├── exception/                DatabaseException, ValidationException
-└── util/                     DBConnection, PasswordUtil, SessionUtil, SmsParser, CategoryMapper, ApiResponse
+└── util/                     DBConnection (HikariCP), CsrfUtil, PasswordUtil, SessionUtil, SmsParser, CategoryMapper, ApiResponse
 
 src/main/webapp/
 ├── WEB-INF/web.xml           servlet mappings, session timeout, error pages
 ├── css/                      global, layout, dashboard, auth, responsive
-├── js/                       main, charts, sms-sync, fincoach, validation, offline
+├── js/                       main, charts, sms-sync (CSRF header support), fincoach, validation, offline
 └── jsp/
     ├── auth/                 login, register
     ├── user/                 dashboard, expenses, budgets, goals, cash, personality, fincoach, profile
     ├── admin/                admin-dashboard, user-management, security, settings
-    ├── common/               sidebars, topbar, navbar, flash message
+    ├── common/               sidebars (POST logout with CSRF token), topbar, navbar, flash message
     └── error/                403, 404, 500
 
-src/test/java/com/myfinance/  JUnit tests
-database/schema.sql           creates the 9 tables and the default data
+src/test/java/com/myfinance/  JUnit 5 tests with embedded H2 (59 tests across 15 test classes)
+database/schema.sql           creates the 9 tables with DECIMAL(12,2) and seed data
+database/migrate-to-decimal.sql ALTER TABLE statements migrating money columns to DECIMAL(12,2)
 sample-sms.txt                example bank messages for testing
 pom.xml                       Maven build file
 ```
@@ -487,8 +497,14 @@ Key points:
 
 ## JDBC and data access
 
-- `DBConnection` opens connections with `DriverManager.getConnection()`. The URL, user and password come from environment variables, and the timezone is set to Asia/Kolkata.
-- Every table has a DAO interface and a JDBC implementation: `UserDAOImpl`, `ExpenseDAOImpl`, `BudgetDAOImpl`, `GoalDAOImpl`, `CashDAOImpl`, `SmsDAOImpl`, `AuditLogDAOImpl` and `SystemSettingsDAOImpl`.
+- `DBConnection` manages a HikariCP connection pool (`HikariDataSource`), configured from environment variables `DB_URL`, `DB_USER` and `DB_PASS`. The timezone is configured to Asia/Kolkata, and HikariCP handles connection reuse, timeouts, and graceful pool shutdown.
+- All monetary columns are mapped to `BigDecimal` in Java and `DECIMAL(12,2)` in MySQL. Values retrieved via `rs.getBigDecimal(...)` default safely to `BigDecimal.ZERO` on null database values, and all divisions specify explicit scale and `RoundingMode.HALF_UP`.
+- Multi-write operations run in a **single JDBC transaction** with `conn.setAutoCommit(false)`, `conn.commit()`, and `conn.rollback()` in `catch` blocks:
+  - Expense creation, update, and deletion automatically recalculate and synchronize the associated category budget within the same transaction.
+  - Cash tracker entries update `cash_entries` and atomically deduct or restore `users.cash_in_hand`.
+  - SMS transaction confirmation marks `sms_queue` as `CONFIRMED` and creates the `expenses` record atomically.
+  - Admin management actions (user role update, status toggle, account deletion, and user creation) write the user mutation and the audit log entry in one transaction.
+- Every table has a DAO interface and a JDBC implementation: `UserDAOImpl`, `ExpenseDAOImpl`, `BudgetDAOImpl`, `GoalDAOImpl`, `CashDAOImpl`, `SmsDAOImpl`, `AuditLogDAOImpl` and `SystemSettingsDAOImpl`, with overloaded methods accepting an existing transactional `Connection`.
 - All queries use `PreparedStatement` with `?` placeholders. No SQL is built by joining strings.
 - Connections and statements are opened with try-with-resources, so they close even when an error occurs.
 - Each DAO converts a `ResultSet` row into a model object in a private mapping method.
@@ -503,7 +519,7 @@ The application has 14 servlets, mapped in `web.xml`. Every servlet except `SmsA
 
 | Servlet | URL | Methods | Purpose |
 |---|---|---|---|
-| `AuthServlet` | `/auth`, `/login`, `/register`, `/logout` | GET, POST | Login, register and logout |
+| `AuthServlet` | `/auth`, `/login`, `/register`, `/logout` | GET, POST | Login and register (GET/POST); logout strictly via POST with CSRF validation (GET redirects safely) |
 | `DashboardServlet` | `/dashboard` | GET | Allowance, category totals, budgets, goals and the weekly insight |
 | `ExpenseServlet` | `/expenses` | GET, POST | List and filter, add (with Spend Guard), edit, delete, category suggestion |
 | `BudgetServlet` | `/budgets` | GET, POST | Create, edit and delete budgets, usage and alert banners |
@@ -524,26 +540,31 @@ Pages are JSPs that receive their data from the servlets as request attributes. 
 
 ## Security and coding rules
 
-1. Every servlet checks the session first. The only exception is `SmsApiServlet`, which uses the API token.
-2. SQL always uses `PreparedStatement`, never string concatenation.
-3. JDBC resources always use try-with-resources.
-4. Passwords are hashed with BCrypt (cost factor 12) and never stored as plain text.
-5. `validate()` runs before an entity is saved.
-6. Spend Guard checks the budget before the INSERT.
-7. AI is never used for the user's personal numbers. Personal questions are answered from the database only.
-8. Every automated result shows how it was calculated.
-9. An SMS becomes an expense only after the user confirms it.
-10. Pages are designed for phone, tablet and desktop widths.
-11. Edit and delete actions check that the record belongs to the logged-in user.
-12. Servlets catch errors and show a friendly message instead of a stack trace.
-13. Errors use the custom exceptions `DatabaseException` and `ValidationException`.
-14. Collections and generics are used with proper types instead of raw types.
+1. Every servlet checks the session first (the admin servlets also enforce the ADMIN role). The only exception is `SmsApiServlet` when called via HTTP header `X-API-Token`.
+2. Session fixation defense: upon successful authentication, `request.changeSessionId()` rotates the session identifier, invalidates old session state, and generates a fresh CSRF token.
+3. CSRF protection: `CsrfFilter` validates all state-changing requests (POST, PUT, DELETE) using constant-time comparison (`MessageDigest.isEqual`). The SMS webhook (`/api/sms-sync`) is exempt from CSRF checking **only** when authenticated with a valid `X-API-Token` header; browser session calls to `/api/sms-sync` require a valid CSRF token.
+4. Logout is strictly POST-only (`<form method="post" action="/logout">` with CSRF token). `GET /logout` is rejected and redirects safely without invalidating active sessions.
+5. Session cookies are hardened with `HttpOnly=true` and `SameSite=Lax` via Tomcat's `Rfc6265CookieProcessor`, with a 30-minute timeout.
+6. SQL always uses `PreparedStatement`, never string concatenation.
+7. JDBC resources always use try-with-resources. Multi-write operations execute in atomic transactions with rollback on failure.
+8. Passwords are hashed with BCrypt (cost factor 12) and never stored as plain text.
+9. `validate()` runs before an entity is saved, rejecting null or negative amounts using `BigDecimal.compareTo()`.
+10. Spend Guard checks the budget before the INSERT.
+11. AI is never used for the user's personal numbers. Personal questions are answered from the database only.
+12. Every automated result shows how it was calculated.
+13. An SMS becomes an expense only after the user confirms it.
+14. Pages are designed for phone, tablet and desktop widths.
+15. Edit and delete actions check that the record belongs to the logged-in user (`AND user_id = ?`).
+16. Servlets catch errors and show a friendly message instead of a stack trace.
+17. Errors use the custom exceptions `DatabaseException` and `ValidationException`.
+18. Collections and generics are used with proper types instead of raw types.
 
 What this means for users:
 
 - **Passwords.** Passwords are stored only as BCrypt hashes, so they cannot be read back, not even by an admin.
 - **Your data stays yours.** Every read, edit and delete is tied to the logged-in account, so one user cannot see or change another user's expenses, budgets, goals or cash entries.
-- **Sessions.** Sessions expire after 30 minutes of inactivity, and the session cookie is HTTP-only.
+- **Sessions & CSRF.** Sessions expire after 30 minutes of inactivity, session IDs regenerate upon login, session cookies use `HttpOnly` and `SameSite=Lax`, and forms include CSRF tokens.
+- **Logout safety.** Logout requires an authenticated POST request with CSRF verification to prevent cross-site forced logout attacks.
 - **SMS.** The application never reads a phone. It only receives the messages that the user's own phone app forwards, and nothing becomes an expense until the user confirms it. The full text of a forwarded message is stored in the database so that it can be parsed.
 - **SMS token.** The API token works only for its own account and can be regenerated at any time. The old token stops working.
 - **AI.** FinCoach never sends amounts, balances, budgets or goals to the AI. Personal questions are answered from the database, and only general questions go to Gemini, with any numbers removed.
@@ -560,25 +581,40 @@ Other details:
 
 ## Testing
 
-There are 41 JUnit tests in 11 test classes in `src/test/java/com/myfinance/`, run with `mvn clean test`. They cover:
+There are 59 JUnit 5 tests across 15 test classes in `src/test/java/com/myfinance/`, run with `mvn clean test`. They cover:
 
-| Test class | Covers |
-|---|---|
-| `DBConnectionTest` | Database connection |
-| `UserDAOImplTest` | Creating, finding and deleting a user |
-| `ModelEntityTest` | Validation rules of the entities |
-| `AllowanceServiceTest` | Allowance pool, budgeted spending, days left, negative allowance |
-| `BudgetServiceAlertTest` | Spend Guard at 80% and above 100% |
-| `ExpenseServiceTest` | Expense validation, creation and category totals |
-| `FinCoachServiceTest` | Routing of personal and general questions, disclaimer, fallback |
-| `GoalServiceTest` | Goal progress and deadline |
-| `CategoryMapperTest` | Keyword suggestions and word boundaries |
-| `PasswordUtilTest` | BCrypt hashing and verification |
-| `SmsParserTest` | SBI, HDFC, ICICI and Axis message formats, debit detection |
+| Test class | Tests | Covers |
+|---|---|---|
+| `UserDAOImplTest` | 1 | Creating, finding and deleting a user |
+| `DBConnectionTest` | 1 | Database connection pooling and diagnostics |
+| `CsrfFilterSmsSyncTest` | 5 | CSRF validation, X-API-Token webhook exemption, and session CSRF rejection |
+| `ModelEntityTest` | 7 | Validation rules, BigDecimal constraints, and entity logic |
+| `AllowanceServiceTest` | 4 | Allowance pool, budgeted spending, days left, negative allowance |
+| `BigDecimalEdgeCaseTest` | 4 | BigDecimal zero scaling, rounding mode, scale consistency |
+| `BudgetServiceAlertTest` | 4 | Spend Guard threshold evaluations at 80% and above 100% |
+| `ExpenseServiceTest` | 3 | Expense validation, creation and category totals |
+| `FinCoachServiceTest` | 5 | Routing of personal and general questions, disclaimer, fallback |
+| `GoalServiceTest` | 1 | Goal progress and deadline calculations |
+| `TransactionRollbackTest` | 3 | Single JDBC transaction rollback on expense, cash, and SMS errors |
+| `CategoryMapperTest` | 6 | Keyword suggestions and word boundary regex matching |
+| `CsrfUtilTest` | 5 | Token generation, session validation, and constant-time matching |
+| `PasswordUtilTest` | 2 | BCrypt hashing and verification |
+| `SmsParserTest` | 8 | SBI, HDFC, ICICI and Axis message formats, debit and credit detection |
 
-The tests run on a temporary embedded H2 database, so they do not use the MySQL data.
+The tests run on a temporary embedded H2 database (`DB_FALLBACK=true`), so they never touch MySQL data. All 59 tests execute cleanly in under 10 seconds.
 
 Manual testing covered logging in, adding and filtering expenses, exceeding a budget to trigger Spend Guard, and sending SMS from a phone through MacroDroid and confirming them on the website.
+
+---
+
+## Team
+
+| Name | Role | Contribution |
+|---|---|---|
+| Member 1 | Full-Stack Developer | Core MVC architecture, models, DAOs, and database schema |
+| Member 2 | Backend Developer | Business services, Spend Guard alert logic, and allowance engine |
+| Member 3 | Security & Database Specialist | Connection pooling, session hardening, CSRF defense, and transactions |
+| Member 4 | Frontend & Integration Lead | JSP views, real-time SMS sync webhook integration, and UI styling |
 
 ---
 
