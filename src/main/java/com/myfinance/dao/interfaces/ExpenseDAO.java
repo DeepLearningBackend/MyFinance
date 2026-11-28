@@ -206,10 +206,10 @@ public interface ExpenseDAO {
      *
      * <p>Result keys:
      * <ul>
-     *   <li>{@code category_totals}  — Map&lt;String,Double&gt; category → total spend</li>
-     *   <li>{@code weekend_total}    — Double  (DAYOFWEEK IN (1,7))</li>
-     *   <li>{@code weekday_total}    — Double  (DAYOFWEEK BETWEEN 2 AND 6)</li>
-     *   <li>{@code night_total}      — Double  (placeholder; 0 when time unavailable)</li>
+     *   <li>{@code category_totals}  — Map&lt;String,BigDecimal&gt; category → total spend</li>
+     *   <li>{@code weekend_total}    — BigDecimal (DAYOFWEEK IN (1,7))</li>
+     *   <li>{@code weekday_total}    — BigDecimal (DAYOFWEEK BETWEEN 2 AND 6)</li>
+     *   <li>{@code night_total}      — BigDecimal (placeholder; BigDecimal.ZERO when time unavailable)</li>
      *   <li>{@code total_expenses}   — Integer count of rows</li>
      * </ul>
      *

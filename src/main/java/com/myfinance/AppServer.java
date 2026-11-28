@@ -24,6 +24,14 @@ public class AppServer {
      * @throws Exception if Tomcat fails to initialize or start
      */
     public static void main(String[] args) throws Exception {
+        // Pre-flight check: verify database connection before initializing or starting Tomcat.
+        // If MySQL cannot be reached and DB_FALLBACK is not true, DBConnection.getConnection()
+        // prints "Cannot connect to MySQL. Check that MySQL is running and DB_PASS is set."
+        // and terminates with System.exit(1), preventing Tomcat from starting.
+        try (java.sql.Connection conn = com.myfinance.util.DBConnection.getConnection()) {
+            // Database connectivity confirmed
+        }
+
         Tomcat tomcat = new Tomcat();
         tomcat.setPort(PORT);
         tomcat.setHostname("0.0.0.0");

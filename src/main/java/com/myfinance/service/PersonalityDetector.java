@@ -2,6 +2,8 @@ package com.myfinance.service;
 
 import com.myfinance.model.PersonalityReport;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -101,14 +103,26 @@ public class PersonalityDetector {
                                     int month,
                                     int year) {
 
-        Map<String, Double> categoryTotals =
-                (Map<String, Double>) aggregates.getOrDefault("category_totals", new HashMap<>());
-        double weekendTotal  = toDouble(aggregates.get("weekend_total"));
-        double weekdayTotal  = toDouble(aggregates.get("weekday_total"));
-        int    totalExpenses = toInt(aggregates.get("total_expenses"));
+        Map<?, ?> rawCategoryTotals =
+                (Map<?, ?>) aggregates.getOrDefault("category_totals", new HashMap<>());
+        Map<String, BigDecimal> categoryTotals = new HashMap<>();
+        for (Map.Entry<?, ?> entry : rawCategoryTotals.entrySet()) {
+            if (entry.getKey() != null) {
+                categoryTotals.put(entry.getKey().toString(), toBigDecimal(entry.getValue()));
+            }
+        }
 
-        double grandTotal = categoryTotals.values().stream().mapToDouble(Double::doubleValue).sum();
-        if (grandTotal <= 0) {
+        BigDecimal weekendTotal  = toBigDecimal(aggregates.get("weekend_total"));
+        BigDecimal weekdayTotal  = toBigDecimal(aggregates.get("weekday_total"));
+        int        totalExpenses = toInt(aggregates.get("total_expenses"));
+
+        BigDecimal grandTotal = BigDecimal.ZERO;
+        for (BigDecimal val : categoryTotals.values()) {
+            grandTotal = grandTotal.add(val);
+        }
+        grandTotal = grandTotal.setScale(2, RoundingMode.HALF_UP);
+
+        if (grandTotal.compareTo(BigDecimal.ZERO) <= 0) {
             return buildDefault(userId, month, year, totalExpenses, dataPoints);
         }
 
@@ -123,14 +137,16 @@ public class PersonalityDetector {
         scores.put("Planner", 10); // base score — wins if all else is balanced
 
         String topCategory = "";
-        double topCategoryAmount = 0;
+        BigDecimal topCategoryAmount = BigDecimal.ZERO;
 
-        for (Map.Entry<String, Double> entry : categoryTotals.entrySet()) {
-            String cat    = entry.getKey();
-            double amount = entry.getValue();
-            double pct    = (amount / grandTotal) * 100.0;
+        for (Map.Entry<String, BigDecimal> entry : categoryTotals.entrySet()) {
+            String cat        = entry.getKey();
+            BigDecimal amount = entry.getValue();
+            double pct = amount.multiply(BigDecimal.valueOf(100))
+                    .divide(grandTotal, 4, RoundingMode.HALF_UP)
+                    .doubleValue();
 
-            if (amount > topCategoryAmount) {
+            if (amount.compareTo(topCategoryAmount) > 0) {
                 topCategoryAmount = amount;
                 topCategory       = cat;
             }
@@ -168,9 +184,11 @@ public class PersonalityDetector {
         }
 
         // Weekend bonus: stacks on the current leader
-        double totalForDow = weekendTotal + weekdayTotal;
-        if (totalForDow > 0) {
-            double weekendPct = (weekendTotal / totalForDow) * 100.0;
+        BigDecimal totalForDow = weekendTotal.add(weekdayTotal).setScale(2, RoundingMode.HALF_UP);
+        if (totalForDow.compareTo(BigDecimal.ZERO) > 0) {
+            double weekendPct = weekendTotal.multiply(BigDecimal.valueOf(100))
+                    .divide(totalForDow, 4, RoundingMode.HALF_UP)
+                    .doubleValue();
             if (weekendPct >= 55) {
                 // Add weekend bonus to the current highest scorer
                 String leader = scores.entrySet().stream()
@@ -189,7 +207,11 @@ public class PersonalityDetector {
 
         String[] def = DEFINITIONS.getOrDefault(winner, DEFINITIONS.get("Planner"));
 
-        double topPct = grandTotal > 0 ? (topCategoryAmount / grandTotal) * 100.0 : 0;
+        double topPct = grandTotal.compareTo(BigDecimal.ZERO) > 0
+                ? topCategoryAmount.multiply(BigDecimal.valueOf(100))
+                    .divide(grandTotal, 4, RoundingMode.HALF_UP)
+                    .doubleValue()
+                : 0.0;
 
         // Build formula string (transparency)
         StringBuilder formulaSb = new StringBuilder();
@@ -222,9 +244,21 @@ public class PersonalityDetector {
         );
     }
 
-    private static double toDouble(Object o) {
-        if (o instanceof Number) return ((Number) o).doubleValue();
-        return 0.0;
+    private static BigDecimal toBigDecimal(Object o) {
+        if (o == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        if (o instanceof BigDecimal) {
+            return ((BigDecimal) o).setScale(2, RoundingMode.HALF_UP);
+        }
+        if (o instanceof Number) {
+            return BigDecimal.valueOf(((Number) o).doubleValue()).setScale(2, RoundingMode.HALF_UP);
+        }
+        try {
+            return new BigDecimal(o.toString().trim()).setScale(2, RoundingMode.HALF_UP);
+        } catch (Exception e) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
     }
 
     private static int toInt(Object o) {

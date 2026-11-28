@@ -448,7 +448,7 @@ public class ExpenseDAOImpl implements ExpenseDAO {
                 "WHERE user_id = ? AND expense_date >= ? " +
                 "GROUP BY category ORDER BY total DESC";
 
-        Map<String, Double> categoryTotals = new java.util.LinkedHashMap<>();
+        Map<String, BigDecimal> categoryTotals = new java.util.LinkedHashMap<>();
         int totalCount = 0;
         try (Connection conn = DBConnection.getConnection();
                 PreparedStatement ps = conn.prepareStatement(catSql)) {
@@ -456,7 +456,11 @@ public class ExpenseDAOImpl implements ExpenseDAO {
             ps.setDate(2, Date.valueOf(cutoff));
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    categoryTotals.put(rs.getString("category"), rs.getDouble("total"));
+                    BigDecimal total = rs.getBigDecimal("total");
+                    if (total == null) {
+                        total = BigDecimal.ZERO;
+                    }
+                    categoryTotals.put(rs.getString("category"), total.setScale(2, RoundingMode.HALF_UP));
                     totalCount += rs.getInt("cnt");
                 }
             }
@@ -473,20 +477,31 @@ public class ExpenseDAOImpl implements ExpenseDAO {
                 "FROM expenses " +
                 "WHERE user_id = ? AND expense_date >= ?";
 
+        BigDecimal weekendTotal = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal weekdayTotal = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
         try (Connection conn = DBConnection.getConnection();
                 PreparedStatement ps = conn.prepareStatement(dowSql)) {
             ps.setInt(1, userId);
             ps.setDate(2, Date.valueOf(cutoff));
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
-                    result.put("weekend_total", rs.getDouble("weekend_total"));
-                    result.put("weekday_total", rs.getDouble("weekday_total"));
+                    BigDecimal we = rs.getBigDecimal("weekend_total");
+                    BigDecimal wd = rs.getBigDecimal("weekday_total");
+                    if (we != null) {
+                        weekendTotal = we.setScale(2, RoundingMode.HALF_UP);
+                    }
+                    if (wd != null) {
+                        weekdayTotal = wd.setScale(2, RoundingMode.HALF_UP);
+                    }
                 }
             }
         }
+        result.put("weekend_total", weekendTotal);
+        result.put("weekday_total", weekdayTotal);
 
         // night_total is a placeholder (expense_date has no time component)
-        result.put("night_total", 0.0);
+        result.put("night_total", BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
         return result;
     }
 

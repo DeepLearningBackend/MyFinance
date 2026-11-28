@@ -161,6 +161,8 @@ public final class SessionUtil {
 
     /**
      * Guards endpoints requiring login; redirects unauthenticated visitors to login.
+     * Also validates that the logged-in user still exists in the database; if not
+     * (e.g. database recreated or stale session), invalidates the stale session and redirects.
      *
      * @param request current HTTP request
      * @param response current HTTP response
@@ -172,6 +174,22 @@ public final class SessionUtil {
             response.sendRedirect(request.getContextPath() + "/auth");
             return false;
         }
+
+        // Verify that the user entity still exists in the backing database
+        Integer userId = getSessionUserId(request);
+        if (userId != null) {
+            try {
+                com.myfinance.dao.impl.UserDAOImpl userDAO = new com.myfinance.dao.impl.UserDAOImpl();
+                if (userDAO.findById(userId) == null) {
+                    invalidate(request);
+                    response.sendRedirect(request.getContextPath() + "/auth?error=Session+expired.+Please+log+in+again.");
+                    return false;
+                }
+            } catch (Exception ignored) {
+                // If database check fails due to connection issue, let request proceed to error handler
+            }
+        }
+
         return true;
     }
 

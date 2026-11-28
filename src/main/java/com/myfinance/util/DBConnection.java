@@ -135,11 +135,29 @@ public final class DBConnection {
     // -----------------------------------------------------------------------
 
     /**
+     * Checks if fallback to H2 is explicitly enabled via environment variable
+     * or if the code is currently running under a JUnit test runner.
+     */
+    private static boolean isFallbackAllowed() {
+        if ("true".equalsIgnoreCase(System.getenv("DB_FALLBACK"))) {
+            return true;
+        }
+        // Detect running under JUnit test runner
+        for (StackTraceElement element : Thread.currentThread().getStackTrace()) {
+            String className = element.getClassName();
+            if (className.startsWith("org.junit.") || className.startsWith("org.junit.platform.")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Obtains a pooled database connection.
      *
-     * <p>When {@code DB_FALLBACK=true} is set (or after an initial MySQL
-     * failure), returns a connection from the embedded H2 pool instead.
-     * Closing the returned connection returns it to the pool.
+     * <p>When {@code DB_FALLBACK=true} is set or running under JUnit tests,
+     * returns a connection from the embedded H2 pool. Otherwise, if MySQL
+     * is unreachable, prints an error message and stops the application.
      *
      * @return an active, pooled {@link Connection}
      * @throws DatabaseException if a connection cannot be obtained
@@ -151,9 +169,8 @@ public final class DBConnection {
             return getH2Connection();
         }
 
-        // Honour the opt-in fallback env var immediately (used by tests)
-        boolean fallbackAllowed = "true".equalsIgnoreCase(System.getenv("DB_FALLBACK"));
-        if (fallbackAllowed) {
+        // Honour opt-in fallback env var or JUnit test environment
+        if (isFallbackAllowed()) {
             useFallbackH2 = true;
             logH2NoticeOnce();
             return getH2Connection();
@@ -165,13 +182,10 @@ public final class DBConnection {
             logMySQLNoticeOnce();
             return conn;
         } catch (Exception e) {
-            // MySQL pool cannot provide a connection — switch to H2 fallback
-            useFallbackH2 = true;
-            String msg = "MySQL connection failed (" + e.getMessage() + "). Falling back to embedded H2 database...";
-            LOGGER.warning("[MyFinance DB] " + msg);
-            System.err.println("[MyFinance DB] " + msg);
-            logH2NoticeOnce();
-            return getH2Connection();
+            System.err.println("Cannot connect to MySQL. Check that MySQL is running and DB_PASS is set.");
+            LOGGER.severe("[MyFinance DB] Cannot connect to MySQL: " + e.getMessage());
+            System.exit(1);
+            throw new DatabaseException("Cannot connect to MySQL. Check that MySQL is running and DB_PASS is set.", e);
         }
     }
 
@@ -315,17 +329,13 @@ public final class DBConnection {
 
     private static void logMySQLNoticeOnce() {
         if (connectionLogged.compareAndSet(false, true)) {
-            System.out.println("=======================================================");
-            System.out.println("✅ Connected to MySQL pool: " + getMySQLHostDb());
-            System.out.println("=======================================================");
+            System.out.println("DATABASE IN USE: MySQL");
         }
     }
 
     private static void logH2NoticeOnce() {
         if (connectionLogged.compareAndSet(false, true)) {
-            System.err.println("=======================================================");
-            System.err.println("⚠️  RUNNING ON H2 FALLBACK, NOT MYSQL");
-            System.err.println("=======================================================");
+            System.out.println("DATABASE IN USE: H2 (TEMPORARY, DATA WILL BE LOST)");
         }
     }
 
