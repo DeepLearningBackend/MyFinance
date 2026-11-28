@@ -45,3 +45,9 @@ Thumbs.db
 
 # Project Context
 PROJECT_CONTEXT.md
+
+package-lock.json
+node_modules/
+Dump*.sql
+myfinancedb_backup.sql
+
