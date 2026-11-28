@@ -5,6 +5,8 @@ import com.myfinance.exception.DatabaseException;
 import com.myfinance.model.CashEntry;
 import com.myfinance.util.DBConnection;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -36,6 +38,7 @@ public class CashDAOImpl implements CashDAO {
 
     @Override
     public boolean save(CashEntry entry) throws SQLException {
+        // Atomic transaction: inserts cash entry and updates cash_in_hand baseline
         try (Connection conn = DBConnection.getConnection()) {
             conn.setAutoCommit(false);
             try {
@@ -63,7 +66,7 @@ public class CashDAOImpl implements CashDAO {
         try (PreparedStatement ps = conn.prepareStatement(insertSql, Statement.RETURN_GENERATED_KEYS)) {
 
             ps.setInt(1, entry.getUserId());
-            ps.setDouble(2, entry.getAmount());
+            ps.setBigDecimal(2, entry.getAmountBigDecimal() != null ? entry.getAmountBigDecimal().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             ps.setString(3, entry.getCategory());
             ps.setDate(4, Date.valueOf(entry.getEntryDate()));
             ps.setString(5, entry.getDescription());
@@ -179,7 +182,7 @@ public class CashDAOImpl implements CashDAO {
         String sql = "UPDATE cash_entries SET amount = ?, category = ?, entry_date = ?, description = ? "
                 + "WHERE id = ? AND user_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setDouble(1, entry.getAmount());
+            ps.setBigDecimal(1, entry.getAmountBigDecimal() != null ? entry.getAmountBigDecimal().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             ps.setString(2, entry.getCategory());
             ps.setDate(3, Date.valueOf(entry.getEntryDate()));
             ps.setString(4, entry.getDescription());
@@ -189,8 +192,10 @@ public class CashDAOImpl implements CashDAO {
             int rows = ps.executeUpdate();
             if (rows > 0) {
                 // Adjust cash_in_hand: restore old amount then deduct new
-                double diff = old.getAmount() - entry.getAmount();
-                if (diff != 0) {
+                BigDecimal oldAmt = old.getAmountBigDecimal() != null ? old.getAmountBigDecimal() : BigDecimal.ZERO;
+                BigDecimal newAmt = entry.getAmountBigDecimal() != null ? entry.getAmountBigDecimal() : BigDecimal.ZERO;
+                BigDecimal diff = oldAmt.subtract(newAmt).setScale(2, RoundingMode.HALF_UP);
+                if (diff.compareTo(BigDecimal.ZERO) != 0) {
                     adjustCashInHand(conn, entry.getUserId(), diff); // positive diff → restore balance
                 }
                 return true;
@@ -247,61 +252,60 @@ public class CashDAOImpl implements CashDAO {
     // ── cash_in_hand helpers ──────────────────────────────────────────────
 
     @Override
-    public boolean setCashInHand(int userId, double amount) throws SQLException {
+    public boolean setCashInHand(int userId, BigDecimal amount) throws SQLException {
         String sql = "UPDATE users SET cash_in_hand = ? WHERE id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setDouble(1, amount);
+            ps.setBigDecimal(1, amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             ps.setInt(2, userId);
             return ps.executeUpdate() > 0;
         }
     }
 
     @Override
-    public double getCashInHand(int userId) throws SQLException {
+    public boolean deductCashInHand(Connection conn, int userId, BigDecimal amount) throws SQLException {
+        String sql = "UPDATE users SET cash_in_hand = cash_in_hand - ? WHERE id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setBigDecimal(1, amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            ps.setInt(2, userId);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    @Override
+    public boolean adjustCashInHand(Connection conn, int userId, BigDecimal delta) throws SQLException {
+        String sql = "UPDATE users SET cash_in_hand = cash_in_hand + ? WHERE id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setBigDecimal(1, delta != null ? delta.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            ps.setInt(2, userId);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
+    @Override
+    public BigDecimal getCashInHand(int userId) throws SQLException {
         try (Connection conn = DBConnection.getConnection()) {
             return getCashInHand(conn, userId);
         }
     }
 
     @Override
-    public double getCashInHand(Connection conn, int userId) throws SQLException {
+    public BigDecimal getCashInHand(Connection conn, int userId) throws SQLException {
         String sql = "SELECT cash_in_hand FROM users WHERE id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, userId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
-                    return rs.getDouble("cash_in_hand");
+                    BigDecimal val = rs.getBigDecimal("cash_in_hand");
+                    return val != null ? val.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
                 }
             }
         }
-        return 0.0;
+        return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     }
 
     @Override
-    public boolean deductCashInHand(Connection conn, int userId, double amount) throws SQLException {
-        String sql = "UPDATE users SET cash_in_hand = cash_in_hand - ? WHERE id = ?";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setDouble(1, amount);
-            ps.setInt(2, userId);
-            return ps.executeUpdate() > 0;
-        }
-    }
-
-    @Override
-    public boolean adjustCashInHand(Connection conn, int userId, double delta) throws SQLException {
-        String sql = "UPDATE users SET cash_in_hand = cash_in_hand + ? WHERE id = ?";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setDouble(1, delta);
-            ps.setInt(2, userId);
-            return ps.executeUpdate() > 0;
-        }
-    }
-
-    // ── aggregates ────────────────────────────────────────────────────────
-
-    @Override
-    public double getTotalSpentByMonth(int userId, int month, int year) throws SQLException {
+    public BigDecimal getTotalSpentByMonth(int userId, int month, int year) throws SQLException {
         String sql = "SELECT COALESCE(SUM(amount), 0) FROM cash_entries "
                 + "WHERE user_id = ? AND MONTH(entry_date) = ? AND YEAR(entry_date) = ?";
         try (Connection conn = DBConnection.getConnection();
@@ -311,47 +315,49 @@ public class CashDAOImpl implements CashDAO {
             ps.setInt(3, year);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
-                    return rs.getDouble(1);
+                    BigDecimal val = rs.getBigDecimal(1);
+                    return val != null ? val.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
                 }
             }
         }
-        return 0.0;
+        return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     }
 
     @Override
-    public double getTotalSpentAllTime(int userId) throws SQLException {
+    public BigDecimal getTotalSpentAllTime(int userId) throws SQLException {
         String sql = "SELECT COALESCE(SUM(amount), 0) FROM cash_entries WHERE user_id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, userId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
-                    return rs.getDouble(1);
+                    BigDecimal val = rs.getBigDecimal(1);
+                    return val != null ? val.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
                 }
             }
         }
-        return 0.0;
+        return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     }
 
     // ── private helpers ───────────────────────────────────────────────────
 
     /** Deduct {@code amount} from cash_in_hand (called on save). */
-    private void deductCashInHand(int userId, double amount) throws SQLException {
+    private void deductCashInHand(int userId, BigDecimal amount) throws SQLException {
         String sql = "UPDATE users SET cash_in_hand = cash_in_hand - ? WHERE id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setDouble(1, amount);
+            ps.setBigDecimal(1, amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             ps.setInt(2, userId);
             ps.executeUpdate();
         }
     }
 
     /** Add {@code delta} to cash_in_hand (positive = restore, negative = deduct). */
-    private void adjustCashInHand(int userId, double delta) throws SQLException {
+    private void adjustCashInHand(int userId, BigDecimal delta) throws SQLException {
         String sql = "UPDATE users SET cash_in_hand = cash_in_hand + ? WHERE id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setDouble(1, delta);
+            ps.setBigDecimal(1, delta != null ? delta.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             ps.setInt(2, userId);
             ps.executeUpdate();
         }
@@ -361,12 +367,13 @@ public class CashDAOImpl implements CashDAO {
     private CashEntry mapRow(ResultSet rs) throws SQLException {
         int id = rs.getInt("id");
         int userId = rs.getInt("user_id");
-        double amount = rs.getDouble("amount");
+        BigDecimal amount = rs.getBigDecimal("amount");
         String category = rs.getString("category");
         LocalDate entryDate = rs.getDate("entry_date").toLocalDate();
         String description = rs.getString("description");
         Timestamp ts = rs.getTimestamp("created_at");
-        return new CashEntry(id, userId, amount, category, entryDate, description,
+        return new CashEntry(id, userId, amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
+                category, entryDate, description,
                 ts != null ? ts.toLocalDateTime() : null);
     }
 }

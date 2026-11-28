@@ -9,6 +9,10 @@
     const contextPath = window.location.pathname.substring(0, window.location.pathname.indexOf('/', 1)) || '';
     const apiEndpoint = `${contextPath}/api/sms-sync`;
 
+    function getCsrfToken() {
+        return document.querySelector('meta[name="csrf-token"]')?.content || '';
+    }
+
     let knownPendingIds = new Set();
     let isPolling = false;
 
@@ -176,7 +180,8 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Accept': 'application/json'
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': getCsrfToken()
                 },
                 body: JSON.stringify({ sms: text })
             })
@@ -345,7 +350,8 @@
             fetch(url, {
                 method: 'POST',
                 headers: {
-                    'Accept': 'application/json'
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': getCsrfToken()
                 }
             })
             .then(res => res.json())
@@ -390,7 +396,8 @@
             fetch(`${apiEndpoint}?action=reject&id=${encodeURIComponent(id)}`, {
                 method: 'POST',
                 headers: {
-                    'Accept': 'application/json'
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': getCsrfToken()
                 }
             })
             .then(res => res.json())

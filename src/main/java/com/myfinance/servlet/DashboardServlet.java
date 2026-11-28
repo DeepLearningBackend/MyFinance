@@ -82,25 +82,29 @@ public class DashboardServlet extends HttpServlet {
         int curYear = now.getYear();
 
         // 1. Spending Metrics
-        double monthlyTotal = expenseService.getMonthlyTotal(userId, curMonth, curYear);
-        double allTimeTotal = expenseService.getTotalSpent(userId);
+        java.math.BigDecimal monthlyTotal = expenseService.getMonthlyTotal(userId, curMonth, curYear);
+        java.math.BigDecimal allTimeTotal = expenseService.getTotalSpent(userId);
         List<Expense> recentExpenses = expenseService.getRecentExpenses(userId, 5);
 
         // 2. Category totals for donut/bar charts
-        Map<String, Double> categoryTotals = expenseService.getCategoryTotals(userId, curMonth, curYear);
+        Map<String, java.math.BigDecimal> categoryTotals = expenseService.getCategoryTotalsBigDecimal(userId, curMonth, curYear);
         if (categoryTotals.isEmpty()) {
-            categoryTotals = expenseService.getAllTimeCategoryTotals(userId);
+            categoryTotals = expenseService.getAllTimeCategoryTotalsBigDecimal(userId);
         }
 
         // 3. Budgets & Smart Alerts
         List<Budget> budgets = budgetService.getUserBudgets(userId);
         List<String> budgetAlerts = budgetService.checkAlerts(userId);
 
-        double totalBudgetLimit = 0.0;
-        double totalBudgetSpent = 0.0;
+        java.math.BigDecimal totalBudgetLimit = java.math.BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP);
+        java.math.BigDecimal totalBudgetSpent = java.math.BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP);
         for (Budget b : budgets) {
-            totalBudgetLimit += b.getLimitAmount();
-            totalBudgetSpent += b.getSpentAmount();
+            if (b.getLimitAmount() != null) {
+                totalBudgetLimit = totalBudgetLimit.add(b.getLimitAmount());
+            }
+            if (b.getSpentAmount() != null) {
+                totalBudgetSpent = totalBudgetSpent.add(b.getSpentAmount());
+            }
         }
 
         // 4. Goals & Milestone Badges

@@ -14,6 +14,7 @@ import com.myfinance.util.ApiResponse;
 import com.myfinance.util.CategoryMapper;
 import com.myfinance.util.DBConnection;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -57,6 +58,7 @@ public class ExpenseService implements FinanceOperation<Expense, ApiResponse<Exp
             return ApiResponse.error("Please provide valid expense title, positive amount, and date.");
         }
 
+        // Single JDBC transaction: persists expense record and synchronizes associated category budget
         try (Connection conn = DBConnection.getConnection()) {
             conn.setAutoCommit(false);
             try {
@@ -283,24 +285,25 @@ public class ExpenseService implements FinanceOperation<Expense, ApiResponse<Exp
      * @return map of category to total spent
      * @throws DatabaseException if database query fails
      */
-    public Map<String, Double> getCategoryTotals(int userId, int month, int year) {
+    public Map<String, BigDecimal> getCategoryTotals(int userId, int month, int year) {
+        return getCategoryTotalsBigDecimal(userId, month, year);
+    }
+
+    public Map<String, BigDecimal> getCategoryTotalsBigDecimal(int userId, int month, int year) {
         try {
-            return expenseDAO.getCategoryTotalsByUserIdAndMonth(userId, month, year);
+            return expenseDAO.getCategoryTotalsBigDecimalByUserIdAndMonth(userId, month, year);
         } catch (SQLException e) {
             throw new DatabaseException("Error getting category totals: " + e.getMessage(), e);
         }
     }
 
-    /**
-     * Groups all-time spending by category.
-     *
-     * @param userId user ID
-     * @return map of category to total spent
-     * @throws DatabaseException if database query fails
-     */
-    public Map<String, Double> getAllTimeCategoryTotals(int userId) {
+    public Map<String, BigDecimal> getAllTimeCategoryTotals(int userId) {
+        return getAllTimeCategoryTotalsBigDecimal(userId);
+    }
+
+    public Map<String, BigDecimal> getAllTimeCategoryTotalsBigDecimal(int userId) {
         try {
-            return expenseDAO.getAllTimeCategoryTotalsByUserId(userId);
+            return expenseDAO.getAllTimeCategoryTotalsBigDecimalByUserId(userId);
         } catch (SQLException e) {
             throw new DatabaseException("Error getting all time category totals: " + e.getMessage(), e);
         }
@@ -315,9 +318,9 @@ public class ExpenseService implements FinanceOperation<Expense, ApiResponse<Exp
      * @return monthly digital expense sum
      * @throws DatabaseException if database query fails
      */
-    public double getMonthlyTotal(int userId, int month, int year) {
+    public BigDecimal getMonthlyTotal(int userId, int month, int year) {
         try {
-            return expenseDAO.getSumByUserIdAndMonth(userId, month, year);
+            return expenseDAO.getSumBigDecimalByUserIdAndMonth(userId, month, year);
         } catch (SQLException e) {
             throw new DatabaseException("Error calculating monthly sum: " + e.getMessage(), e);
         }
@@ -330,9 +333,9 @@ public class ExpenseService implements FinanceOperation<Expense, ApiResponse<Exp
      * @return all-time digital expense sum
      * @throws DatabaseException if database query fails
      */
-    public double getTotalSpent(int userId) {
+    public BigDecimal getTotalSpent(int userId) {
         try {
-            return expenseDAO.getTotalSpentByUserId(userId);
+            return expenseDAO.getTotalSpentBigDecimalByUserId(userId);
         } catch (SQLException e) {
             throw new DatabaseException("Error calculating total spent: " + e.getMessage(), e);
         }
@@ -380,7 +383,7 @@ public class ExpenseService implements FinanceOperation<Expense, ApiResponse<Exp
     @Override
     public String summarize(int userId) {
         LocalDate now = LocalDate.now();
-        double total = getMonthlyTotal(userId, now.getMonthValue(), now.getYear());
-        return String.format("₹%.2f digital expenses this month", total);
+        BigDecimal total = getMonthlyTotal(userId, now.getMonthValue(), now.getYear());
+        return String.format("₹%.2f digital expenses this month", total.doubleValue());
     }
 }

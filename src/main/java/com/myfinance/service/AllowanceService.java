@@ -1,5 +1,7 @@
 package com.myfinance.service;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.HashSet;
@@ -90,9 +92,10 @@ public class AllowanceService {
                 .toList();
 
         boolean hasBudgets = !activeBudgets.isEmpty();
-        double pool = activeBudgets.stream()
-                .mapToDouble(Budget::getLimitAmount)
-                .sum();
+        BigDecimal pool = activeBudgets.stream()
+                .map(Budget::getLimitAmountBigDecimal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
 
         // Collect normalized budgeted categories
         Set<String> budgetedCategories = new HashSet<>();
@@ -103,38 +106,39 @@ public class AllowanceService {
         }
 
         // 2. Digital spending this month (budgeted vs unbudgeted)
-        Map<String, Double> digitalTotals = expenseService.getCategoryTotals(userId, month, year);
-        double budgetedDigitalSpend = 0.0;
-        double unbudgetedDigitalSpend = 0.0;
+        Map<String, BigDecimal> digitalTotals = expenseService.getCategoryTotals(userId, month, year);
+        BigDecimal budgetedDigitalSpend = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal unbudgetedDigitalSpend = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         if (digitalTotals != null) {
-            for (Map.Entry<String, Double> entry : digitalTotals.entrySet()) {
+            for (Map.Entry<String, BigDecimal> entry : digitalTotals.entrySet()) {
                 String norm = CategoryMapper.normalize(entry.getKey()).toLowerCase(Locale.ENGLISH);
                 if (budgetedCategories.contains(norm)) {
-                    budgetedDigitalSpend += entry.getValue();
+                    budgetedDigitalSpend = budgetedDigitalSpend.add(entry.getValue());
                 } else {
-                    unbudgetedDigitalSpend += entry.getValue();
+                    unbudgetedDigitalSpend = unbudgetedDigitalSpend.add(entry.getValue());
                 }
             }
         }
 
         // 3. Physical cash spending this month from cash_entries (budgeted vs unbudgeted)
-        double budgetedCashSpend = 0.0;
-        double unbudgetedCashSpend = 0.0;
+        BigDecimal budgetedCashSpend = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal unbudgetedCashSpend = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         try {
             List<CashEntry> cashEntries = cashDAO.findByUserIdAndMonth(userId, month, year);
             if (cashEntries != null) {
                 for (CashEntry c : cashEntries) {
                     String norm = CategoryMapper.normalize(c.getCategory()).toLowerCase(Locale.ENGLISH);
+                    BigDecimal cAmt = c.getAmountBigDecimal() != null ? c.getAmountBigDecimal() : BigDecimal.ZERO;
                     if (budgetedCategories.contains(norm)) {
-                        budgetedCashSpend += c.getAmount();
+                        budgetedCashSpend = budgetedCashSpend.add(cAmt);
                     } else {
-                        unbudgetedCashSpend += c.getAmount();
+                        unbudgetedCashSpend = unbudgetedCashSpend.add(cAmt);
                     }
                 }
             }
         } catch (Exception ignored) {}
 
-        double totalUnbudgetedSpend = unbudgetedDigitalSpend + unbudgetedCashSpend;
+        BigDecimal totalUnbudgetedSpend = unbudgetedDigitalSpend.add(unbudgetedCashSpend).setScale(2, RoundingMode.HALF_UP);
 
         return new AllowanceCalculator(
                 pool,
@@ -153,7 +157,7 @@ public class AllowanceService {
      * @param userId authenticated user
      * @return daily allowance (₹ per day), unclamped
      */
-    public double getDailyAllowance(int userId) {
+    public BigDecimal getDailyAllowance(int userId) {
         return buildCalculator(userId).getDailyAllowance();
     }
 

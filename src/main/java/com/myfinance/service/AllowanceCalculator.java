@@ -1,5 +1,7 @@
 package com.myfinance.service;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -18,10 +20,10 @@ import java.time.ZoneId;
  */
 public class AllowanceCalculator {
 
-    private final double pool;
-    private final double budgetedDigitalSpend;
-    private final double budgetedCashSpend;
-    private final double unbudgetedSpend;
+    private final BigDecimal pool;
+    private final BigDecimal budgetedDigitalSpend;
+    private final BigDecimal budgetedCashSpend;
+    private final BigDecimal unbudgetedSpend;
     private final int    month;
     private final int    year;
     private final boolean hasBudgets;
@@ -29,46 +31,47 @@ public class AllowanceCalculator {
     /**
      * Full constructor with budgeted category breakdown and unbudgeted spending.
      */
-    public AllowanceCalculator(double pool,
-                               double budgetedDigitalSpend,
-                               double budgetedCashSpend,
-                               double unbudgetedSpend,
+    public AllowanceCalculator(BigDecimal pool,
+                               BigDecimal budgetedDigitalSpend,
+                               BigDecimal budgetedCashSpend,
+                               BigDecimal unbudgetedSpend,
                                int month,
                                int year,
                                boolean hasBudgets) {
-        this.pool                 = pool;
-        this.budgetedDigitalSpend = budgetedDigitalSpend;
-        this.budgetedCashSpend    = budgetedCashSpend;
-        this.unbudgetedSpend      = unbudgetedSpend;
+        this.pool                 = pool != null ? pool.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        this.budgetedDigitalSpend = budgetedDigitalSpend != null ? budgetedDigitalSpend.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        this.budgetedCashSpend    = budgetedCashSpend != null ? budgetedCashSpend.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        this.unbudgetedSpend      = unbudgetedSpend != null ? unbudgetedSpend.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         this.month                = month;
         this.year                 = year;
         this.hasBudgets           = hasBudgets;
     }
 
     /**
-     * Backward-compatible constructor for testing / callers.
+     * Constructor for testing / callers.
      */
-    public AllowanceCalculator(double totalMonthlyLimit,
-                               double digitalSpend,
-                               double cashSpend,
+    public AllowanceCalculator(BigDecimal totalMonthlyLimit,
+                               BigDecimal digitalSpend,
+                               BigDecimal cashSpend,
                                int month,
                                int year) {
-        this(totalMonthlyLimit, digitalSpend, cashSpend, 0.0, month, year, totalMonthlyLimit > 0);
+        this(totalMonthlyLimit, digitalSpend, cashSpend, BigDecimal.ZERO, month, year,
+                totalMonthlyLimit != null && totalMonthlyLimit.compareTo(BigDecimal.ZERO) > 0);
     }
 
     /** Total money spent this month in categories that have a budget (digital + cash). */
-    public double getBudgetedSpent() {
-        return budgetedDigitalSpend + budgetedCashSpend;
+    public BigDecimal getBudgetedSpent() {
+        return budgetedDigitalSpend.add(budgetedCashSpend).setScale(2, RoundingMode.HALF_UP);
     }
 
     /** Total money spent in budgeted categories (alias for backward compatibility). */
-    public double getTotalSpent() {
+    public BigDecimal getTotalSpent() {
         return getBudgetedSpent();
     }
 
     /** Money left from the total monthly budget in budgeted categories (pool − spent). */
-    public double getMonthlyRemaining() {
-        return pool - getBudgetedSpent();
+    public BigDecimal getMonthlyRemaining() {
+        return pool.subtract(getBudgetedSpent()).setScale(2, RoundingMode.HALF_UP);
     }
 
     /**
@@ -87,12 +90,12 @@ public class AllowanceCalculator {
      * Daily allowance = (pool − spent) ÷ daysLeft.
      * When spent > pool, returns negative per-day value (never clamped to 0.00).
      */
-    public double getDailyAllowance() {
+    public BigDecimal getDailyAllowance() {
         if (!hasBudgets) {
-            return 0.0;
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         }
         // Daily allowance formula: unclamped (pool − budgetedSpent) ÷ daysLeft
-        return getMonthlyRemaining() / getDaysLeft();
+        return getMonthlyRemaining().divide(BigDecimal.valueOf(getDaysLeft()), 2, RoundingMode.HALF_UP);
     }
 
     /**
@@ -104,15 +107,15 @@ public class AllowanceCalculator {
         if (!hasBudgets) {
             return "Set a budget to see your daily allowance";
         }
-        double remaining = getMonthlyRemaining();
-        String remainingPart = remaining < 0
-                ? String.format("−\u20b9%,.0f", Math.abs(remaining))
-                : String.format("\u20b9%,.0f left", remaining);
+        BigDecimal remaining = getMonthlyRemaining();
+        String remainingPart = remaining.compareTo(BigDecimal.ZERO) < 0
+                ? String.format("−\u20b9%,.0f", remaining.abs().doubleValue())
+                : String.format("\u20b9%,.0f left", remaining.doubleValue());
 
         return String.format(
                 "\u20b9%,.0f budget \u2212 \u20b9%,.0f spent in budgeted categories = %s \u00f7 %d day%s",
-                pool,
-                getBudgetedSpent(),
+                pool.doubleValue(),
+                getBudgetedSpent().doubleValue(),
                 remainingPart,
                 getDaysLeft(),
                 getDaysLeft() == 1 ? "" : "s");
@@ -120,15 +123,15 @@ public class AllowanceCalculator {
 
     // ── Getters (for JSP EL / transparency display) ───────────────────────
 
-    public double getPool()                 { return pool; }
-    public double getTotalMonthlyLimit()    { return pool; }
-    public double getBudgetedDigitalSpend() { return budgetedDigitalSpend; }
-    public double getDigitalSpend()         { return budgetedDigitalSpend; }
-    public double getBudgetedCashSpend()    { return budgetedCashSpend; }
-    public double getCashSpend()            { return budgetedCashSpend; }
-    public double getUnbudgetedSpend()      { return unbudgetedSpend; }
-    public boolean isHasBudgets()           { return hasBudgets; }
-    public boolean getHasBudgets()          { return hasBudgets; }
-    public int getMonth()                   { return month; }
-    public int getYear()                    { return year; }
+    public BigDecimal getPool()                 { return pool; }
+    public BigDecimal getTotalMonthlyLimit()    { return pool; }
+    public BigDecimal getBudgetedDigitalSpend() { return budgetedDigitalSpend; }
+    public BigDecimal getDigitalSpend()         { return budgetedDigitalSpend; }
+    public BigDecimal getBudgetedCashSpend()    { return budgetedCashSpend; }
+    public BigDecimal getCashSpend()            { return budgetedCashSpend; }
+    public BigDecimal getUnbudgetedSpend()      { return unbudgetedSpend; }
+    public boolean isHasBudgets()               { return hasBudgets; }
+    public boolean getHasBudgets()              { return hasBudgets; }
+    public int getMonth()                       { return month; }
+    public int getYear()                        { return year; }
 }

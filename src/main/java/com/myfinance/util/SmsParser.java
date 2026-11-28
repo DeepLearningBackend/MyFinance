@@ -1,5 +1,7 @@
 package com.myfinance.util;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -42,7 +44,7 @@ public class SmsParser {
      * Value object representing the parsed attributes of a financial SMS transaction.
      */
     public static class ParsedResult {
-        private final double amount;
+        private final BigDecimal amount;
         private final String merchant;
         private final String upiRef;
         private final boolean debit;
@@ -57,8 +59,8 @@ public class SmsParser {
          * @param debit true if money was spent/debited, false if credited
          * @param success true if valid transaction amount was parsed
          */
-        public ParsedResult(double amount, String merchant, String upiRef, boolean debit, boolean success) {
-            this.amount = amount;
+        public ParsedResult(BigDecimal amount, String merchant, String upiRef, boolean debit, boolean success) {
+            this.amount = amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
             this.merchant = merchant != null ? merchant.trim() : "Unknown Merchant";
             this.upiRef = upiRef != null ? upiRef.trim() : "";
             this.debit = debit;
@@ -70,7 +72,7 @@ public class SmsParser {
          *
          * @return amount
          */
-        public double getAmount() {
+        public BigDecimal getAmount() {
             return amount;
         }
 
@@ -155,17 +157,18 @@ public class SmsParser {
      */
     public static ParsedResult parse(String rawSms) {
         if (isPlaceholder(rawSms)) {
-            return new ParsedResult(0.0, "Unknown", "", false, false);
+            return new ParsedResult(BigDecimal.ZERO, "Unknown", "", false, false);
         }
 
         String lower = rawSms.toLowerCase();
+        // SMS parsing rule: credit keywords (credited/received) take precedence; only non-credit debit verbs classify as debit
         boolean hasCredit = lower.contains("credited") || lower.contains("received");
         boolean isDebit = !hasCredit && (lower.contains("debited") || lower.contains("sent") || 
                           lower.contains("paid") || lower.contains("spent") || 
                           lower.contains("withdrawn") || lower.contains("deducted"));
 
-        // 1. Extract Amount
-        double amount = 0.0;
+        // SMS parsing rule 1: Extract numeric amount handling currency indicators (INR/Rs/₹) and optional commas
+        BigDecimal amount = BigDecimal.ZERO;
         Matcher amountMatcher = AMOUNT_PATTERN.matcher(rawSms);
         if (amountMatcher.find()) {
             String val = amountMatcher.group(1);
@@ -174,13 +177,13 @@ public class SmsParser {
             }
             if (val != null) {
                 try {
-                    amount = Double.parseDouble(val.replace(",", "").trim());
+                    amount = new BigDecimal(val.replace(",", "").trim()).setScale(2, RoundingMode.HALF_UP);
                 } catch (NumberFormatException ignored) {
                 }
             }
         }
 
-        // 2. Extract UPI Reference
+        // SMS parsing rule 2: Extract UPI reference number from ICICI info segment or standard UPI Ref pattern
         String upiRef = "";
         Matcher iciciInfoMatcher = ICICI_INFO_PATTERN.matcher(rawSms);
         if (iciciInfoMatcher.find()) {
@@ -198,7 +201,7 @@ public class SmsParser {
             }
         }
 
-        // 3. Extract Merchant
+        // SMS parsing rule 3: Extract merchant name from prefix patterns, filtering bank names and generic words
         String merchant = null;
         if (iciciInfoMatcher.find(0)) {
             merchant = iciciInfoMatcher.group(2).trim();
@@ -215,7 +218,7 @@ public class SmsParser {
             }
         }
 
-        // Fallback: check known merchants in text
+        // SMS parsing rule 4: Fallback scan matching known popular Indian merchants in text
         if (merchant == null || merchant.trim().isEmpty() || merchant.equalsIgnoreCase("transfer")) {
             for (String known : KNOWN_MERCHANTS) {
                 if (lower.contains(known.toLowerCase())) {
@@ -231,7 +234,7 @@ public class SmsParser {
             merchant = sanitizeMerchant(merchant);
         }
 
-        boolean success = amount > 0;
+        boolean success = amount.compareTo(BigDecimal.ZERO) > 0;
         return new ParsedResult(amount, merchant, upiRef, isDebit, success);
     }
 

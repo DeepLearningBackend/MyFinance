@@ -62,7 +62,7 @@ public class SmsProcessorThread implements Runnable {
             if (pending != null && !pending.isEmpty()) {
                 for (SmsQueueItem item : pending) {
                     // If amount or merchant was not parsed initially, re-parse with latest patterns
-                    if (item.getParsedAmount() <= 0 || "Unknown Merchant".equals(item.getParsedMerchant())) {
+                    if (item.getParsedAmountBigDecimal() == null || item.getParsedAmountBigDecimal().compareTo(java.math.BigDecimal.ZERO) <= 0 || "Unknown Merchant".equals(item.getParsedMerchant())) {
                         SmsParser.ParsedResult res = SmsParser.parse(item.getRawSms());
                         if (res.isSuccess()) {
                             item.setParsedAmount(res.getAmount());

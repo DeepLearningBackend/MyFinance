@@ -1,5 +1,7 @@
 package com.myfinance.model;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -10,7 +12,7 @@ import java.time.LocalDateTime;
 public class CashEntry extends BaseEntity {
 
     private int userId;
-    private double amount;
+    private BigDecimal amount;
     private String category;
     private LocalDate entryDate;
     private String description;
@@ -20,19 +22,19 @@ public class CashEntry extends BaseEntity {
         this.entryDate = LocalDate.now();
     }
 
-    public CashEntry(int userId, double amount, String category, LocalDate entryDate, String description) {
+    public CashEntry(int userId, BigDecimal amount, String category, LocalDate entryDate, String description) {
         super();
         this.userId = userId;
-        this.amount = amount;
+        this.amount = amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : null;
         this.category = category;
         this.entryDate = entryDate != null ? entryDate : LocalDate.now();
         this.description = description;
     }
 
-    public CashEntry(int id, int userId, double amount, String category, LocalDate entryDate, String description, LocalDateTime createdAt) {
+    public CashEntry(int id, int userId, BigDecimal amount, String category, LocalDate entryDate, String description, LocalDateTime createdAt) {
         super(id, createdAt);
         this.userId = userId;
-        this.amount = amount;
+        this.amount = amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : null;
         this.category = category;
         this.entryDate = entryDate != null ? entryDate : LocalDate.now();
         this.description = description;
@@ -43,7 +45,7 @@ public class CashEntry extends BaseEntity {
         if (userId <= 0) {
             return false;
         }
-        if (amount <= 0.0) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             return false;
         }
         if (category == null || category.trim().isEmpty() || category.trim().length() > 50) {
@@ -63,12 +65,16 @@ public class CashEntry extends BaseEntity {
         this.userId = userId;
     }
 
-    public double getAmount() {
+    public BigDecimal getAmount() {
         return amount;
     }
 
-    public void setAmount(double amount) {
-        this.amount = amount;
+    public BigDecimal getAmountBigDecimal() {
+        return amount;
+    }
+
+    public void setAmount(BigDecimal amount) {
+        this.amount = amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : null;
     }
 
     public String getCategory() {

@@ -26,6 +26,7 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -126,6 +127,23 @@ public class SmsApiServlet extends HttpServlet {
             return;
         }
 
+        // CSRF defense-in-depth: if authenticated via session (no valid X-API-Token header), require CSRF token
+        String apiHeader = request.getHeader("X-API-Token");
+        if (apiHeader == null || apiHeader.trim().isEmpty()) {
+            apiHeader = request.getHeader("x-api-token");
+        }
+        if (apiHeader == null || apiHeader.trim().isEmpty()) {
+            String submittedCsrf = request.getParameter("csrfToken");
+            if (submittedCsrf == null || submittedCsrf.isBlank()) {
+                submittedCsrf = request.getHeader("X-CSRF-Token");
+            }
+            if (!com.myfinance.util.CsrfUtil.validateToken(request, submittedCsrf)) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                out.print(new JSONObject(ApiResponse.error("Forbidden: CSRF token missing or invalid")).toString());
+                return;
+            }
+        }
+
         String action = request.getParameter("action");
         if (action == null || action.trim().isEmpty()) {
             action = request.getHeader("X-Action");
@@ -204,7 +222,7 @@ public class SmsApiServlet extends HttpServlet {
         }
 
         // Never save a row whose parsed amount is missing or 0
-        if (!parsed.isSuccess() || parsed.getAmount() <= 0.0) {
+        if (!parsed.isSuccess() || parsed.getAmount() == null || parsed.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             JSONObject noAmountResp = new JSONObject();
             noAmountResp.put("success", false);
@@ -299,7 +317,7 @@ public class SmsApiServlet extends HttpServlet {
         }
         category = CategoryMapper.normalize(category);
 
-        double amount = item.getParsedAmount();
+        java.math.BigDecimal amount = item.getParsedAmountBigDecimal();
         String title = item.getParsedMerchant() != null && !item.getParsedMerchant().isEmpty() 
                 ? item.getParsedMerchant() : "Mobile SMS Debit";
 

@@ -2,6 +2,9 @@ package com.myfinance.model;
 
 import org.json.JSONObject;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
 /**
  * Model representing a Spend Guard alert evaluation (Innovation 1).
  * Raised before inserting or confirming an expense when prospective spending
@@ -16,41 +19,42 @@ public class SpendGuardAlert {
     private String message;
     private String formula;
     private String category;
-    private double spentAmount;
-    private double newAmount;
-    private double limitAmount;
-    private double prospectiveTotal;
+    private BigDecimal spentAmount;
+    private BigDecimal newAmount;
+    private BigDecimal limitAmount;
+    private BigDecimal prospectiveTotal;
     private double prospectivePercent;
 
     public SpendGuardAlert() {
     }
 
     public SpendGuardAlert(String level, String message, String formula, String category,
-                           double spentAmount, double newAmount, double limitAmount,
-                           double prospectiveTotal, double prospectivePercent) {
+                           BigDecimal spentAmount, BigDecimal newAmount, BigDecimal limitAmount,
+                           BigDecimal prospectiveTotal, double prospectivePercent) {
         this.level = level;
         this.message = message;
         this.formula = formula;
         this.category = category;
-        this.spentAmount = spentAmount;
-        this.newAmount = newAmount;
-        this.limitAmount = limitAmount;
-        this.prospectiveTotal = prospectiveTotal;
+        this.spentAmount = spentAmount != null ? spentAmount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        this.newAmount = newAmount != null ? newAmount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        this.limitAmount = limitAmount != null ? limitAmount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        this.prospectiveTotal = prospectiveTotal != null ? prospectiveTotal.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         this.prospectivePercent = prospectivePercent;
     }
 
-    public static String formatCurrency(double val) {
-        if (Double.isNaN(val) || Double.isInfinite(val)) {
+    public static String formatCurrency(BigDecimal val) {
+        if (val == null) {
             return "₹0";
         }
-        if (val == Math.floor(val)) {
-            return String.format("₹%,.0f", val);
+        val = val.setScale(2, RoundingMode.HALF_UP);
+        if (val.stripTrailingZeros().scale() <= 0) {
+            return String.format("₹%,.0f", val.doubleValue());
         } else {
-            return String.format("₹%,.2f", val);
+            return String.format("₹%,.2f", val.doubleValue());
         }
     }
 
-    public static String buildFormula(double spent, double newAmt, double total, double limit) {
+    public static String buildFormula(BigDecimal spent, BigDecimal newAmt, BigDecimal total, BigDecimal limit) {
         return String.format("%s spent + %s new = %s of %s limit",
                 formatCurrency(spent), formatCurrency(newAmt), formatCurrency(total), formatCurrency(limit));
     }
@@ -71,10 +75,10 @@ public class SpendGuardAlert {
         obj.put("message", message);
         obj.put("formula", formula);
         obj.put("category", category);
-        obj.put("spentAmount", spentAmount);
-        obj.put("newAmount", newAmount);
-        obj.put("limitAmount", limitAmount);
-        obj.put("prospectiveTotal", prospectiveTotal);
+        obj.put("spentAmount", spentAmount != null ? spentAmount.doubleValue() : 0.0);
+        obj.put("newAmount", newAmount != null ? newAmount.doubleValue() : 0.0);
+        obj.put("limitAmount", limitAmount != null ? limitAmount.doubleValue() : 0.0);
+        obj.put("prospectiveTotal", prospectiveTotal != null ? prospectiveTotal.doubleValue() : 0.0);
         obj.put("prospectivePercent", prospectivePercent);
         return obj;
     }
@@ -112,36 +116,36 @@ public class SpendGuardAlert {
         this.category = category;
     }
 
-    public double getSpentAmount() {
+    public BigDecimal getSpentAmount() {
         return spentAmount;
     }
 
-    public void setSpentAmount(double spentAmount) {
-        this.spentAmount = spentAmount;
+    public void setSpentAmount(BigDecimal spentAmount) {
+        this.spentAmount = spentAmount != null ? spentAmount.setScale(2, RoundingMode.HALF_UP) : null;
     }
 
-    public double getNewAmount() {
+    public BigDecimal getNewAmount() {
         return newAmount;
     }
 
-    public void setNewAmount(double newAmount) {
-        this.newAmount = newAmount;
+    public void setNewAmount(BigDecimal newAmount) {
+        this.newAmount = newAmount != null ? newAmount.setScale(2, RoundingMode.HALF_UP) : null;
     }
 
-    public double getLimitAmount() {
+    public BigDecimal getLimitAmount() {
         return limitAmount;
     }
 
-    public void setLimitAmount(double limitAmount) {
-        this.limitAmount = limitAmount;
+    public void setLimitAmount(BigDecimal limitAmount) {
+        this.limitAmount = limitAmount != null ? limitAmount.setScale(2, RoundingMode.HALF_UP) : null;
     }
 
-    public double getProspectiveTotal() {
+    public BigDecimal getProspectiveTotal() {
         return prospectiveTotal;
     }
 
-    public void setProspectiveTotal(double prospectiveTotal) {
-        this.prospectiveTotal = prospectiveTotal;
+    public void setProspectiveTotal(BigDecimal prospectiveTotal) {
+        this.prospectiveTotal = prospectiveTotal != null ? prospectiveTotal.setScale(2, RoundingMode.HALF_UP) : null;
     }
 
     public double getProspectivePercent() {

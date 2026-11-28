@@ -4,6 +4,8 @@ import com.myfinance.dao.interfaces.UserDAO;
 import com.myfinance.model.User;
 import com.myfinance.util.DBConnection;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -39,8 +41,8 @@ public class UserDAOImpl implements UserDAO {
             ps.setString(3, user.getPassword());
             ps.setString(4, user.getRole() != null ? user.getRole().name() : User.Role.USER.name());
             ps.setString(5, user.getStatus() != null ? user.getStatus().name() : User.Status.ACTIVE.name());
-            ps.setDouble(6, user.getMonthlyIncome());
-            ps.setDouble(7, user.getCashInHand());
+            ps.setBigDecimal(6, user.getMonthlyIncomeBigDecimal() != null ? user.getMonthlyIncomeBigDecimal().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            ps.setBigDecimal(7, user.getCashInHandBigDecimal() != null ? user.getCashInHandBigDecimal().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             ps.setString(8, user.getApiToken());
 
             int affectedRows = ps.executeUpdate();
@@ -191,8 +193,8 @@ public class UserDAOImpl implements UserDAO {
             ps.setString(2, user.getEmail());
             ps.setString(3, user.getRole() != null ? user.getRole().name() : User.Role.USER.name());
             ps.setString(4, user.getStatus() != null ? user.getStatus().name() : User.Status.ACTIVE.name());
-            ps.setDouble(5, user.getMonthlyIncome());
-            ps.setDouble(6, user.getCashInHand());
+            ps.setBigDecimal(5, user.getMonthlyIncomeBigDecimal() != null ? user.getMonthlyIncomeBigDecimal().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            ps.setBigDecimal(6, user.getCashInHandBigDecimal() != null ? user.getCashInHandBigDecimal().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             ps.setString(7, user.getApiToken());
             ps.setInt(8, user.getId());
 
@@ -308,12 +310,14 @@ public class UserDAOImpl implements UserDAO {
         }
 
         try {
-            user.setMonthlyIncome(rs.getDouble("monthly_income"));
+            BigDecimal inc = rs.getBigDecimal("monthly_income");
+            user.setMonthlyIncome(inc != null ? inc.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
         } catch (SQLException ignored) {
         }
 
         try {
-            user.setCashInHand(rs.getDouble("cash_in_hand"));
+            BigDecimal cash = rs.getBigDecimal("cash_in_hand");
+            user.setCashInHand(cash != null ? cash.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
         } catch (SQLException ignored) {
         }
 

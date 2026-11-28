@@ -1,5 +1,7 @@
 package com.myfinance.model;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -11,7 +13,7 @@ public class Expense extends BaseEntity {
 
     private int userId;
     private String title;
-    private double amount;
+    private BigDecimal amount;
     private String category;
     private LocalDate expenseDate;
     private String source; // 'MANUAL' or 'SMS_SYNC'
@@ -24,11 +26,11 @@ public class Expense extends BaseEntity {
         this.source = "MANUAL";
     }
 
-    public Expense(int userId, String title, double amount, String category, LocalDate expenseDate, String description) {
+    public Expense(int userId, String title, BigDecimal amount, String category, LocalDate expenseDate, String description) {
         super();
         this.userId = userId;
         this.title = title;
-        this.amount = amount;
+        this.amount = amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : null;
         this.category = category;
         this.expenseDate = expenseDate != null ? expenseDate : LocalDate.now();
         this.source = "MANUAL";
@@ -36,12 +38,12 @@ public class Expense extends BaseEntity {
         this.description = description;
     }
 
-    public Expense(int userId, String title, double amount, String category, LocalDate expenseDate,
+    public Expense(int userId, String title, BigDecimal amount, String category, LocalDate expenseDate,
                    String source, String upiRef, String description) {
         super();
         this.userId = userId;
         this.title = title;
-        this.amount = amount;
+        this.amount = amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : null;
         this.category = category;
         this.expenseDate = expenseDate != null ? expenseDate : LocalDate.now();
         this.source = source != null ? source : "MANUAL";
@@ -49,12 +51,12 @@ public class Expense extends BaseEntity {
         this.description = description;
     }
 
-    public Expense(int id, int userId, String title, double amount, String category, LocalDate expenseDate,
+    public Expense(int id, int userId, String title, BigDecimal amount, String category, LocalDate expenseDate,
                    String description, LocalDateTime createdAt) {
         super(id, createdAt);
         this.userId = userId;
         this.title = title;
-        this.amount = amount;
+        this.amount = amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : null;
         this.category = category;
         this.expenseDate = expenseDate != null ? expenseDate : LocalDate.now();
         this.source = "MANUAL";
@@ -62,12 +64,12 @@ public class Expense extends BaseEntity {
         this.description = description;
     }
 
-    public Expense(int id, int userId, String title, double amount, String category, LocalDate expenseDate,
+    public Expense(int id, int userId, String title, BigDecimal amount, String category, LocalDate expenseDate,
                    String source, String upiRef, String description, LocalDateTime createdAt) {
         super(id, createdAt);
         this.userId = userId;
         this.title = title;
-        this.amount = amount;
+        this.amount = amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : null;
         this.category = category;
         this.expenseDate = expenseDate != null ? expenseDate : LocalDate.now();
         this.source = source != null ? source : "MANUAL";
@@ -83,7 +85,7 @@ public class Expense extends BaseEntity {
         if (title == null || title.trim().isEmpty() || title.trim().length() > 150) {
             return false;
         }
-        if (amount <= 0.0) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             return false;
         }
         if (category == null || category.trim().isEmpty()) {
@@ -111,12 +113,16 @@ public class Expense extends BaseEntity {
         this.title = title;
     }
 
-    public double getAmount() {
+    public BigDecimal getAmount() {
         return amount;
     }
 
-    public void setAmount(double amount) {
-        this.amount = amount;
+    public BigDecimal getAmountBigDecimal() {
+        return amount;
+    }
+
+    public void setAmount(BigDecimal amount) {
+        this.amount = amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : null;
     }
 
     public String getCategory() {

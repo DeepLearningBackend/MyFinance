@@ -16,13 +16,12 @@ public class CsrfFilter implements Filter {
 
     /**
      * Paths exempt from CSRF checking on POST/PUT/DELETE:
-     * - /api/sms-sync : uses per-user API token authentication, not session
      * - /auth         : login and register forms have no session token yet
      * - /login        : alias
      * - /register     : alias
+     * Note: /api/sms-sync is exempt ONLY when authenticated by a non-blank X-API-Token header.
      */
     private static final Set<String> EXEMPT_PATHS = Set.of(
-        "/api/sms-sync",
         "/auth",
         "/login",
         "/register"
@@ -45,7 +44,21 @@ public class CsrfFilter implements Filter {
             if (path == null) {
                 path = "";
             }
-            if (!EXEMPT_PATHS.contains(path)) {
+
+            // CSRF exemption check: exempt static public auth endpoints and phone sync webhook with valid API token
+            boolean isSmsSyncWithApiToken = false;
+            if ("/api/sms-sync".equals(path)) {
+                String apiToken = request.getHeader("X-API-Token");
+                if (apiToken == null || apiToken.trim().isEmpty()) {
+                    apiToken = request.getHeader("x-api-token");
+                }
+                if (apiToken != null && !apiToken.trim().isEmpty()) {
+                    isSmsSyncWithApiToken = true;
+                }
+            }
+
+            // Enforce CSRF token verification for all non-exempt state-changing requests
+            if (!EXEMPT_PATHS.contains(path) && !isSmsSyncWithApiToken) {
                 // Check parameter first, then header
                 String submitted = request.getParameter("csrfToken");
                 if (submitted == null || submitted.isBlank()) {

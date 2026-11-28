@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -66,12 +67,12 @@ class FinCoachServiceTest {
         @Override public List<com.myfinance.model.Expense> findByUserIdAndCategory(int userId, String category) { return List.of(); }
         @Override public List<com.myfinance.model.Expense> findRecentByUserId(int userId, int limit) { return List.of(); }
         @Override public List<com.myfinance.model.Expense> filterExpenses(int userId, Integer month, Integer year, String category, String searchQuery) { return List.of(); }
-        @Override public double getSumByUserIdAndMonth(int userId, int month, int year) { return 12000.0; }
-        @Override public double getTotalSpentByUserId(int userId) { return 12000.0; }
-        @Override public Map<String, Double> getCategoryTotalsByUserIdAndMonth(int userId, int month, int year) {
-            return Map.of(Category.FOOD, 5000.0, Category.SHOPPING, 4000.0, Category.TRANSPORT, 3000.0);
+        @Override public BigDecimal getSumByUserIdAndMonth(int userId, int month, int year) { return new BigDecimal("12000.00"); }
+        @Override public BigDecimal getTotalSpentByUserId(int userId) { return new BigDecimal("12000.00"); }
+        @Override public Map<String, BigDecimal> getCategoryTotalsByUserIdAndMonth(int userId, int month, int year) {
+            return Map.of(Category.FOOD, new BigDecimal("5000.00"), Category.SHOPPING, new BigDecimal("4000.00"), Category.TRANSPORT, new BigDecimal("3000.00"));
         }
-        @Override public Map<String, Double> getAllTimeCategoryTotalsByUserId(int userId) { return Map.of(); }
+        @Override public Map<String, BigDecimal> getAllTimeCategoryTotalsByUserId(int userId) { return Map.of(); }
         @Override public List<com.myfinance.model.Expense> findAll() { return List.of(); }
         @Override public boolean update(com.myfinance.model.Expense expense) { return true; }
         @Override public boolean delete(int id, int userId) { return true; }
@@ -85,14 +86,14 @@ class FinCoachServiceTest {
         @Override public Budget findById(int id) { return null; }
         @Override public Budget findByIdAndUserId(int id, int userId) { return null; }
         @Override public List<Budget> findByUserId(int userId) {
-            return List.of(new Budget(1, userId, Category.FOOD, 8000.0, 5000.0, LocalDate.now().minusDays(5), LocalDate.now().plusDays(25), null));
+            return List.of(new Budget(1, userId, Category.FOOD, new BigDecimal("8000.00"), new BigDecimal("5000.00"), LocalDate.now().minusDays(5), LocalDate.now().plusDays(25), null));
         }
         @Override public Budget findByUserIdAndCategory(int userId, String category) { return null; }
         @Override public Budget findActiveByUserIdAndCategory(int userId, String category, LocalDate currentDate) { return null; }
         @Override public List<Budget> findOverBudget(int userId) { return List.of(); }
         @Override public List<Budget> findAll() { return List.of(); }
         @Override public boolean update(Budget budget) { return true; }
-        @Override public boolean updateSpentAmount(int budgetId, double newSpentAmount) { return true; }
+        @Override public boolean updateSpentAmount(int budgetId, BigDecimal newSpentAmount) { return true; }
         @Override public boolean recalculateSpentAmount(int userId, String category, LocalDate startDate, LocalDate endDate) { return true; }
         @Override public Budget findActiveByUserIdAndCategoryAndPeriod(int userId, String category, int month, int year) { return null; }
         @Override public boolean recalculateSpentAmountForMonth(int userId, String category, int month, int year) { return true; }
@@ -105,12 +106,12 @@ class FinCoachServiceTest {
         @Override public Goal findById(int id) { return null; }
         @Override public Goal findByIdAndUserId(int id, int userId) { return null; }
         @Override public List<Goal> findByUserId(int userId) {
-            return List.of(new Goal(1, userId, "Vacation", "Trip", 20000.0, 10000.0, LocalDate.now().plusDays(30), Goal.GoalStatus.IN_PROGRESS, null));
+            return List.of(new Goal(1, userId, "Vacation", "Trip", new BigDecimal("20000.00"), new BigDecimal("10000.00"), LocalDate.now().plusDays(30), Goal.GoalStatus.IN_PROGRESS, null));
         }
         @Override public List<Goal> findByStatus(int userId, Goal.GoalStatus status) { return List.of(); }
         @Override public List<Goal> findAll() { return List.of(); }
         @Override public boolean update(Goal goal) { return true; }
-        @Override public boolean updateSavedAmount(int goalId, int userId, double additionalAmount) { return true; }
+        @Override public boolean updateSavedAmount(int goalId, int userId, BigDecimal additionalAmount) { return true; }
         @Override public boolean markAsAchieved(int goalId, int userId) { return true; }
         @Override public boolean delete(int id, int userId) { return true; }
     }
@@ -122,10 +123,13 @@ class FinCoachServiceTest {
         @Override public List<CashEntry> findByUserIdAndMonth(int userId, int month, int year) { return List.of(); }
         @Override public boolean update(CashEntry entry) { return true; }
         @Override public boolean delete(int id, int userId) { return true; }
-        @Override public boolean setCashInHand(int userId, double amount) { return true; }
-        @Override public double getCashInHand(int userId) { return 3500.0; }
-        @Override public double getTotalSpentByMonth(int userId, int month, int year) { return 1500.0; }
-        @Override public double getTotalSpentAllTime(int userId) { return 1500.0; }
+        @Override public boolean setCashInHand(int userId, BigDecimal amount) { return true; }
+        @Override public BigDecimal getCashInHand(int userId) { return new BigDecimal("3500.00"); }
+        @Override public BigDecimal getCashInHand(java.sql.Connection conn, int userId) { return new BigDecimal("3500.00"); }
+        @Override public boolean deductCashInHand(java.sql.Connection conn, int userId, BigDecimal amount) { return true; }
+        @Override public boolean adjustCashInHand(java.sql.Connection conn, int userId, BigDecimal delta) { return true; }
+        @Override public BigDecimal getTotalSpentByMonth(int userId, int month, int year) { return new BigDecimal("1500.00"); }
+        @Override public BigDecimal getTotalSpentAllTime(int userId) { return new BigDecimal("1500.00"); }
     }
 
     @BeforeEach

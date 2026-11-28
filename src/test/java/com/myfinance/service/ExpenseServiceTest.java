@@ -9,6 +9,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.*;
@@ -95,29 +97,39 @@ class ExpenseServiceTest {
         }
 
         @Override
-        public double getSumByUserIdAndMonth(int userId, int month, int year) {
-            return findByUserIdAndMonth(userId, month, year).stream().mapToDouble(Expense::getAmount).sum();
-        }
-
-        @Override
-        public double getTotalSpentByUserId(int userId) {
-            return findByUserId(userId).stream().mapToDouble(Expense::getAmount).sum();
-        }
-
-        @Override
-        public Map<String, Double> getCategoryTotalsByUserIdAndMonth(int userId, int month, int year) {
-            Map<String, Double> totals = new HashMap<>();
+        public BigDecimal getSumByUserIdAndMonth(int userId, int month, int year) {
+            BigDecimal sum = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
             for (Expense e : findByUserIdAndMonth(userId, month, year)) {
-                totals.put(e.getCategory(), totals.getOrDefault(e.getCategory(), 0.0) + e.getAmount());
+                if (e.getAmount() != null) sum = sum.add(e.getAmount());
+            }
+            return sum;
+        }
+
+        @Override
+        public BigDecimal getTotalSpentByUserId(int userId) {
+            BigDecimal sum = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            for (Expense e : findByUserId(userId)) {
+                if (e.getAmount() != null) sum = sum.add(e.getAmount());
+            }
+            return sum;
+        }
+
+        @Override
+        public Map<String, BigDecimal> getCategoryTotalsByUserIdAndMonth(int userId, int month, int year) {
+            Map<String, BigDecimal> totals = new HashMap<>();
+            for (Expense e : findByUserIdAndMonth(userId, month, year)) {
+                BigDecimal cur = totals.getOrDefault(e.getCategory(), BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+                totals.put(e.getCategory(), cur.add(e.getAmount() != null ? e.getAmount() : BigDecimal.ZERO));
             }
             return totals;
         }
 
         @Override
-        public Map<String, Double> getAllTimeCategoryTotalsByUserId(int userId) {
-            Map<String, Double> totals = new HashMap<>();
+        public Map<String, BigDecimal> getAllTimeCategoryTotalsByUserId(int userId) {
+            Map<String, BigDecimal> totals = new HashMap<>();
             for (Expense e : findByUserId(userId)) {
-                totals.put(e.getCategory(), totals.getOrDefault(e.getCategory(), 0.0) + e.getAmount());
+                BigDecimal cur = totals.getOrDefault(e.getCategory(), BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+                totals.put(e.getCategory(), cur.add(e.getAmount() != null ? e.getAmount() : BigDecimal.ZERO));
             }
             return totals;
         }
@@ -173,7 +185,7 @@ class ExpenseServiceTest {
         @Override public List<Budget> findOverBudget(int userId) { return List.of(); }
         @Override public List<Budget> findAll() { return List.of(); }
         @Override public boolean update(Budget budget) { return true; }
-        @Override public boolean updateSpentAmount(int budgetId, double newSpentAmount) { return true; }
+        @Override public boolean updateSpentAmount(int budgetId, BigDecimal newSpentAmount) { return true; }
         @Override public boolean recalculateSpentAmount(int userId, String category, LocalDate startDate, LocalDate endDate) { return true; }
         @Override public boolean recalculateSpentAmountForMonth(int userId, String category, int month, int year) { return true; }
         @Override public void fixExistingBudgetsAndExpenses() {}
@@ -191,7 +203,7 @@ class ExpenseServiceTest {
     @DisplayName("Should successfully add valid expense and reject invalid ones")
     void testAddExpenseValidation() {
         // Valid expense
-        Expense valid = new Expense(1, "Grocery Store", 1250.50, "Food", LocalDate.now(), "Supermarket items");
+        Expense valid = new Expense(1, "Grocery Store", new BigDecimal("1250.50"), "Food", LocalDate.now(), "Supermarket items");
         ApiResponse<Expense> res = expenseService.addExpense(valid);
         assertTrue(res.isSuccess());
         assertNotNull(res.getData());
@@ -202,7 +214,7 @@ class ExpenseServiceTest {
         assertFalse(nullRes.isSuccess());
 
         // Invalid amount (negative)
-        Expense invalidAmount = new Expense(1, "Invalid", -10.0, "Food", LocalDate.now(), "Error test");
+        Expense invalidAmount = new Expense(1, "Invalid", new BigDecimal("-10.00"), "Food", LocalDate.now(), "Error test");
         ApiResponse<Expense> errRes = expenseService.addExpense(invalidAmount);
         assertFalse(errRes.isSuccess());
     }
@@ -211,24 +223,24 @@ class ExpenseServiceTest {
     @DisplayName("Should accurately calculate category totals and monthly sums")
     void testCategoryTotalsAndMonthlySums() {
         LocalDate today = LocalDate.of(2026, 10, 7);
-        expenseService.addExpense(new Expense(1, "Swiggy Order", 500.0, "Food", today, "Lunch"));
-        expenseService.addExpense(new Expense(1, "Zomato Order", 300.0, "Food", today, "Dinner"));
-        expenseService.addExpense(new Expense(1, "Uber Cab", 400.0, "Transportation", today, "Ride"));
+        expenseService.addExpense(new Expense(1, "Swiggy Order", new BigDecimal("500.00"), "Food", today, "Lunch"));
+        expenseService.addExpense(new Expense(1, "Zomato Order", new BigDecimal("300.00"), "Food", today, "Dinner"));
+        expenseService.addExpense(new Expense(1, "Uber Cab", new BigDecimal("400.00"), "Transportation", today, "Ride"));
 
-        Map<String, Double> categoryTotals = expenseService.getCategoryTotals(1, 10, 2026);
-        assertEquals(800.0, categoryTotals.get("Food"));
-        assertEquals(400.0, categoryTotals.get("Transportation"));
+        Map<String, BigDecimal> categoryTotals = expenseService.getCategoryTotals(1, 10, 2026);
+        assertEquals(0, categoryTotals.get("Food").compareTo(new BigDecimal("800.00")));
+        assertEquals(0, categoryTotals.get("Transportation").compareTo(new BigDecimal("400.00")));
 
-        double monthlyTotal = expenseService.getMonthlyTotal(1, 10, 2026);
-        assertEquals(1200.0, monthlyTotal);
+        BigDecimal monthlyTotal = expenseService.getMonthlyTotal(1, 10, 2026);
+        assertEquals(0, monthlyTotal.compareTo(new BigDecimal("1200.00")));
     }
 
     @Test
     @DisplayName("Should filter expenses by search query and category")
     void testFilterExpenses() {
         LocalDate today = LocalDate.of(2026, 10, 7);
-        expenseService.addExpense(new Expense(1, "Coffee at Starbucks", 250.0, "Food", today, "Latte"));
-        expenseService.addExpense(new Expense(1, "Book Purchase", 600.0, "Education", today, "Java book"));
+        expenseService.addExpense(new Expense(1, "Coffee at Starbucks", new BigDecimal("250.00"), "Food", today, "Latte"));
+        expenseService.addExpense(new Expense(1, "Book Purchase", new BigDecimal("600.00"), "Education", today, "Java book"));
 
         List<Expense> foodList = expenseService.filterExpenses(1, 10, 2026, "Food", null);
         assertEquals(1, foodList.size());

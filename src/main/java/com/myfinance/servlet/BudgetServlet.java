@@ -12,6 +12,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -49,18 +51,18 @@ public class BudgetServlet extends HttpServlet {
         List<Budget> budgets = budgetService.getUserBudgets(userId);
         List<String> alerts = budgetService.checkAlerts(userId);
 
-        double totalBudget = 0.0;
-        double totalSpent = 0.0;
+        BigDecimal totalBudget = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalSpent = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         for (Budget b : budgets) {
-            totalBudget += b.getLimitAmount();
-            totalSpent += b.getSpentAmount();
+            if (b.getLimitAmountBigDecimal() != null) totalBudget = totalBudget.add(b.getLimitAmountBigDecimal());
+            if (b.getSpentAmountBigDecimal() != null) totalSpent = totalSpent.add(b.getSpentAmountBigDecimal());
         }
 
         request.setAttribute("budgets", budgets);
         request.setAttribute("alerts", alerts);
         request.setAttribute("totalBudget", totalBudget);
         request.setAttribute("totalSpent", totalSpent);
-        request.setAttribute("totalRemaining", totalBudget - totalSpent);
+        request.setAttribute("totalRemaining", totalBudget.subtract(totalSpent).setScale(2, RoundingMode.HALF_UP));
         request.setAttribute("categories", Category.ALL_CATEGORIES);
 
         request.getRequestDispatcher("/jsp/user/budgets.jsp").forward(request, response);
@@ -90,11 +92,14 @@ public class BudgetServlet extends HttpServlet {
         String endStr = request.getParameter("endDate");
 
         try {
-            double limit = Double.parseDouble(limitStr);
+            BigDecimal limit = new BigDecimal(limitStr.replace(",", "").trim()).setScale(2, RoundingMode.HALF_UP);
+            if (limit.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("Limit amount must be greater than zero.");
+            }
             LocalDate start = (startStr != null && !startStr.isEmpty()) ? LocalDate.parse(startStr) : LocalDate.now().withDayOfMonth(1);
             LocalDate end = (endStr != null && !endStr.isEmpty()) ? LocalDate.parse(endStr) : start.plusMonths(1).minusDays(1);
 
-            Budget budget = new Budget(userId, category, limit, 0.0, start, end);
+            Budget budget = new Budget(userId, category, limit, BigDecimal.ZERO, start, end);
             ApiResponse<Budget> result = budgetService.createBudget(budget);
 
             if (result.isSuccess()) {
@@ -118,11 +123,14 @@ public class BudgetServlet extends HttpServlet {
 
         try {
             int id = Integer.parseInt(idStr);
-            double limit = Double.parseDouble(limitStr);
+            BigDecimal limit = new BigDecimal(limitStr.replace(",", "").trim()).setScale(2, RoundingMode.HALF_UP);
+            if (limit.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("Limit amount must be greater than zero.");
+            }
             LocalDate start = LocalDate.parse(startStr);
             LocalDate end = LocalDate.parse(endStr);
 
-            Budget budget = new Budget(id, userId, category, limit, 0.0, start, end, null);
+            Budget budget = new Budget(id, userId, category, limit, BigDecimal.ZERO, start, end, null);
             ApiResponse<Budget> result = budgetService.updateBudget(budget);
 
             if (result.isSuccess()) {

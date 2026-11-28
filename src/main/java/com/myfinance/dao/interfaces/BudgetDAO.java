@@ -1,6 +1,7 @@
 package com.myfinance.dao.interfaces;
 
 import com.myfinance.model.Budget;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -107,7 +108,7 @@ public interface BudgetDAO {
      * @return true if updated, false otherwise
      * @throws SQLException if database error occurs
      */
-    boolean updateSpentAmount(int budgetId, double newSpentAmount) throws SQLException;
+    boolean updateSpentAmount(int budgetId, BigDecimal newSpentAmount) throws SQLException;
 
     /**
      * Recalculates spent_amount from expenses table across a custom date range.

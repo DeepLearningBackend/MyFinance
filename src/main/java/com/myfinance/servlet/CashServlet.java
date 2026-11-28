@@ -13,6 +13,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -95,10 +97,10 @@ public class CashServlet extends HttpServlet {
             throws IOException {
         String balanceStr = request.getParameter("openingBalance");
         try {
-            double balance = Double.parseDouble(balanceStr);
-            ApiResponse<Double> result = cashService.setOpeningBalance(userId, balance);
+            BigDecimal balance = new BigDecimal(balanceStr.replace(",", "").trim()).setScale(2, RoundingMode.HALF_UP);
+            ApiResponse<BigDecimal> result = cashService.setOpeningBalance(userId, balance);
             if (result.isSuccess()) {
-                SessionUtil.setFlashSuccess(request, "Cash balance set to ₹" + String.format("%.2f", balance));
+                SessionUtil.setFlashSuccess(request, "Cash balance set to ₹" + String.format("%.2f", balance.doubleValue()));
             } else {
                 SessionUtil.setFlashError(request, result.getMessage());
             }
@@ -119,7 +121,10 @@ public class CashServlet extends HttpServlet {
         String description  = request.getParameter("description");
 
         try {
-            double amount    = Double.parseDouble(amountStr);
+            BigDecimal amount = new BigDecimal(amountStr.replace(",", "").trim()).setScale(2, RoundingMode.HALF_UP);
+            if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("Amount must be greater than zero.");
+            }
             LocalDate date   = (dateStr != null && !dateStr.isEmpty())
                     ? LocalDate.parse(dateStr) : LocalDate.now();
 
@@ -170,7 +175,7 @@ public class CashServlet extends HttpServlet {
         String yearStr    = request.getParameter("year");
 
         try {
-            double opening = Double.parseDouble(openingStr);
+            BigDecimal opening = new BigDecimal(openingStr.replace(",", "").trim()).setScale(2, RoundingMode.HALF_UP);
             int month = (monthStr != null && !monthStr.isEmpty())
                     ? Integer.parseInt(monthStr) : LocalDate.now().getMonthValue();
             int year  = (yearStr  != null && !yearStr.isEmpty())
@@ -218,8 +223,8 @@ public class CashServlet extends HttpServlet {
             entries = cashService.getEntriesForMonth(userId, selectedMonth, selectedYear);
         }
 
-        double cashInHand          = cashService.getCashInHand(userId);
-        double totalSpentThisMonth = cashService.getTotalSpentThisMonth(userId);
+        BigDecimal cashInHand          = cashService.getCashInHand(userId);
+        BigDecimal totalSpentThisMonth = cashService.getTotalSpentThisMonth(userId);
 
         request.setAttribute("cashEntries",         entries);
         request.setAttribute("cashInHand",          cashInHand);

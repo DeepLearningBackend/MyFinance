@@ -1,29 +1,29 @@
 package com.myfinance.dao.interfaces;
 
 import com.myfinance.model.CashEntry;
-
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 
 /**
- * DAO interface for cash_entries table (Innovation 3: Cash Tracker).
- * Manages physical cash spending records and the users.cash_in_hand running balance.
+ * Data Access Object for {@link CashEntry} entities and the users.cash_in_hand baseline.
+ * Innovation 2: Cash Tracker.
  */
 public interface CashDAO {
 
-    /** Persist a new cash entry; reduces users.cash_in_hand by entry.amount. */
+    /** Save a new cash entry and atomically decrement users.cash_in_hand. */
     boolean save(CashEntry entry) throws SQLException;
 
-    /** Persist a new cash entry using an existing connection. */
+    /** Save a new cash entry using an existing connection. */
     default boolean save(Connection conn, CashEntry entry) throws SQLException {
         return save(entry);
     }
 
-    /** Find a single entry by primary key. */
+    /** Find an entry by primary key. */
     CashEntry findById(int id) throws SQLException;
 
-    /** Find a single entry by primary key using an existing connection. */
+    /** Find an entry by primary key using an existing connection. */
     default CashEntry findById(Connection conn, int id) throws SQLException {
         return findById(id);
     }
@@ -53,31 +53,37 @@ public interface CashDAO {
     // ── cash_in_hand helpers ──────────────────────────────────────────────
 
     /** Set the users.cash_in_hand to an absolute amount (beginning-of-month reset). */
-    boolean setCashInHand(int userId, double amount) throws SQLException;
+    boolean setCashInHand(int userId, BigDecimal amount) throws SQLException;
 
     /** Deduct amount from users.cash_in_hand using an existing connection. */
-    default boolean deductCashInHand(Connection conn, int userId, double amount) throws SQLException {
-        return false;
-    }
+    boolean deductCashInHand(Connection conn, int userId, BigDecimal amount) throws SQLException;
 
     /** Adjust amount in users.cash_in_hand using an existing connection. */
-    default boolean adjustCashInHand(Connection conn, int userId, double amount) throws SQLException {
-        return false;
-    }
+    boolean adjustCashInHand(Connection conn, int userId, BigDecimal amount) throws SQLException;
 
     /** Read the current cash_in_hand for a user. */
-    double getCashInHand(int userId) throws SQLException;
+    BigDecimal getCashInHand(int userId) throws SQLException;
+    default BigDecimal getCashInHandBigDecimal(int userId) throws SQLException {
+        return getCashInHand(userId);
+    }
 
     /** Read the current cash_in_hand for a user using an existing connection. */
-    default double getCashInHand(Connection conn, int userId) throws SQLException {
-        return getCashInHand(userId);
+    BigDecimal getCashInHand(Connection conn, int userId) throws SQLException;
+    default BigDecimal getCashInHandBigDecimal(Connection conn, int userId) throws SQLException {
+        return getCashInHand(conn, userId);
     }
 
     // ── aggregates ────────────────────────────────────────────────────────
 
     /** Total cash spent in a given month / year. */
-    double getTotalSpentByMonth(int userId, int month, int year) throws SQLException;
+    BigDecimal getTotalSpentByMonth(int userId, int month, int year) throws SQLException;
+    default BigDecimal getTotalSpentBigDecimalByMonth(int userId, int month, int year) throws SQLException {
+        return getTotalSpentByMonth(userId, month, year);
+    }
 
     /** Total cash spent across all time. */
-    double getTotalSpentAllTime(int userId) throws SQLException;
+    BigDecimal getTotalSpentAllTime(int userId) throws SQLException;
+    default BigDecimal getTotalSpentBigDecimalAllTime(int userId) throws SQLException {
+        return getTotalSpentAllTime(userId);
+    }
 }

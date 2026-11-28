@@ -1,5 +1,7 @@
 package com.myfinance.model;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 
 /**
@@ -16,7 +18,7 @@ public class SmsQueueItem extends BaseEntity {
 
     private int userId;
     private String rawSms;
-    private double parsedAmount;
+    private BigDecimal parsedAmount;
     private String parsedMerchant;
     private String upiRef;
     private Status status;
@@ -26,22 +28,22 @@ public class SmsQueueItem extends BaseEntity {
         this.status = Status.PENDING;
     }
 
-    public SmsQueueItem(int userId, String rawSms, double parsedAmount, String parsedMerchant, String upiRef) {
+    public SmsQueueItem(int userId, String rawSms, BigDecimal parsedAmount, String parsedMerchant, String upiRef) {
         super();
         this.userId = userId;
         this.rawSms = rawSms;
-        this.parsedAmount = parsedAmount;
+        this.parsedAmount = parsedAmount != null ? parsedAmount.setScale(2, RoundingMode.HALF_UP) : null;
         this.parsedMerchant = parsedMerchant;
         this.upiRef = upiRef;
         this.status = Status.PENDING;
     }
 
-    public SmsQueueItem(int id, int userId, String rawSms, double parsedAmount, String parsedMerchant,
+    public SmsQueueItem(int id, int userId, String rawSms, BigDecimal parsedAmount, String parsedMerchant,
                         String upiRef, Status status, LocalDateTime createdAt) {
         super(id, createdAt);
         this.userId = userId;
         this.rawSms = rawSms;
-        this.parsedAmount = parsedAmount;
+        this.parsedAmount = parsedAmount != null ? parsedAmount.setScale(2, RoundingMode.HALF_UP) : null;
         this.parsedMerchant = parsedMerchant;
         this.upiRef = upiRef;
         this.status = status != null ? status : Status.PENDING;
@@ -74,12 +76,16 @@ public class SmsQueueItem extends BaseEntity {
         this.rawSms = rawSms;
     }
 
-    public double getParsedAmount() {
+    public BigDecimal getParsedAmount() {
         return parsedAmount;
     }
 
-    public void setParsedAmount(double parsedAmount) {
-        this.parsedAmount = parsedAmount;
+    public BigDecimal getParsedAmountBigDecimal() {
+        return parsedAmount;
+    }
+
+    public void setParsedAmount(BigDecimal parsedAmount) {
+        this.parsedAmount = parsedAmount != null ? parsedAmount.setScale(2, RoundingMode.HALF_UP) : null;
     }
 
     public String getParsedMerchant() {

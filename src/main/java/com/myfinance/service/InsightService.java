@@ -48,55 +48,56 @@ public class InsightService {
             int prevMonth = lastMonthDate.getMonthValue();
             int prevYear = lastMonthDate.getYear();
 
-            double thisMonthTotal = expenseDAO.getSumByUserIdAndMonth(userId, curMonth, curYear);
-            double lastMonthTotal = expenseDAO.getSumByUserIdAndMonth(userId, prevMonth, prevYear);
+            java.math.BigDecimal thisMonthTotal = expenseDAO.getSumBigDecimalByUserIdAndMonth(userId, curMonth, curYear);
+            java.math.BigDecimal lastMonthTotal = expenseDAO.getSumBigDecimalByUserIdAndMonth(userId, prevMonth, prevYear);
 
-            Map<String, Double> currentCategories = expenseDAO.getCategoryTotalsByUserIdAndMonth(userId, curMonth, curYear);
-            Map<String, Double> prevCategories = expenseDAO.getCategoryTotalsByUserIdAndMonth(userId, prevMonth, prevYear);
+            Map<String, java.math.BigDecimal> currentCategories = expenseDAO.getCategoryTotalsBigDecimalByUserIdAndMonth(userId, curMonth, curYear);
+            Map<String, java.math.BigDecimal> prevCategories = expenseDAO.getCategoryTotalsBigDecimalByUserIdAndMonth(userId, prevMonth, prevYear);
 
             // 1. If no expenses recorded yet
-            if (thisMonthTotal <= 0.0 && lastMonthTotal <= 0.0) {
+            if (thisMonthTotal.compareTo(java.math.BigDecimal.ZERO) <= 0 && lastMonthTotal.compareTo(java.math.BigDecimal.ZERO) <= 0) {
                 return "💡 Welcome to MyFinance! Log your first expense or set a category budget to receive personalized financial insights.";
             }
 
             // 2. Compare category surges
             String highestSurgeCategory = null;
-            double maxIncrease = 0.0;
+            java.math.BigDecimal maxIncrease = java.math.BigDecimal.ZERO;
 
-            for (Map.Entry<String, Double> entry : currentCategories.entrySet()) {
+            for (Map.Entry<String, java.math.BigDecimal> entry : currentCategories.entrySet()) {
                 String cat = entry.getKey();
-                double currentAmt = entry.getValue();
-                double prevAmt = prevCategories.getOrDefault(cat, 0.0);
+                java.math.BigDecimal currentAmt = entry.getValue();
+                java.math.BigDecimal prevAmt = prevCategories.getOrDefault(cat, java.math.BigDecimal.ZERO);
 
-                if (prevAmt > 0 && currentAmt > prevAmt) {
-                    double diff = currentAmt - prevAmt;
-                    if (diff > maxIncrease) {
+                if (prevAmt.compareTo(java.math.BigDecimal.ZERO) > 0 && currentAmt.compareTo(prevAmt) > 0) {
+                    java.math.BigDecimal diff = currentAmt.subtract(prevAmt);
+                    if (diff.compareTo(maxIncrease) > 0) {
                         maxIncrease = diff;
                         highestSurgeCategory = cat;
                     }
                 }
             }
 
-            if (highestSurgeCategory != null && maxIncrease > 500) {
+            if (highestSurgeCategory != null && maxIncrease.compareTo(new java.math.BigDecimal("500")) > 0) {
                 return String.format("💡 You spent ₹%,.0f more on %s this month compared to last month. Setting a budget can help keep it in check.",
-                        maxIncrease, highestSurgeCategory);
+                        maxIncrease.doubleValue(), highestSurgeCategory);
             }
 
             // 3. Compare overall month-on-month trend
-            if (lastMonthTotal > 0 && thisMonthTotal < lastMonthTotal) {
-                double savings = lastMonthTotal - thisMonthTotal;
-                double pct = (savings / lastMonthTotal) * 100.0;
+            if (lastMonthTotal.compareTo(java.math.BigDecimal.ZERO) > 0 && thisMonthTotal.compareTo(lastMonthTotal) < 0) {
+                java.math.BigDecimal savings = lastMonthTotal.subtract(thisMonthTotal);
+                double pct = savings.divide(lastMonthTotal, 4, java.math.RoundingMode.HALF_UP).doubleValue() * 100.0;
                 return String.format("🎉 Great job! Your total spending is down by %.0f%% (₹%,.0f less) compared to last month.",
-                        pct, savings);
+                        pct, savings.doubleValue());
             }
 
             // 4. Highlight top category percentage
             if (!currentCategories.isEmpty()) {
-                Map.Entry<String, Double> top = currentCategories.entrySet().iterator().next();
-                double pctOfTotal = (top.getValue() / Math.max(1.0, thisMonthTotal)) * 100.0;
+                Map.Entry<String, java.math.BigDecimal> top = currentCategories.entrySet().iterator().next();
+                java.math.BigDecimal baseline = thisMonthTotal.compareTo(java.math.BigDecimal.ONE) >= 0 ? thisMonthTotal : java.math.BigDecimal.ONE;
+                double pctOfTotal = top.getValue().divide(baseline, 4, java.math.RoundingMode.HALF_UP).doubleValue() * 100.0;
                 if (pctOfTotal >= 35.0) {
                     return String.format("📊 %s accounts for %.0f%% of your total monthly spending (₹%,.0f).",
-                            top.getKey(), pctOfTotal, top.getValue());
+                            top.getKey(), pctOfTotal, top.getValue().doubleValue());
                 }
             }
 

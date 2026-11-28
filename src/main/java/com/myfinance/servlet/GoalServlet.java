@@ -11,6 +11,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -61,8 +63,8 @@ public class GoalServlet extends HttpServlet {
         List<Goal> goals = goalService.getUserGoals(userId, statusFilter);
         List<Map<String, Object>> goalCards = new ArrayList<>();
 
-        double totalTarget = 0.0;
-        double totalSaved = 0.0;
+        BigDecimal totalTarget = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalSaved = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         int achievedCount = 0;
 
         for (Goal g : goals) {
@@ -70,8 +72,8 @@ public class GoalServlet extends HttpServlet {
             details.put("goal", g);
             goalCards.add(details);
 
-            totalTarget += g.getTargetAmount();
-            totalSaved += g.getSavedAmount();
+            if (g.getTargetAmountBigDecimal() != null) totalTarget = totalTarget.add(g.getTargetAmountBigDecimal());
+            if (g.getSavedAmountBigDecimal() != null) totalSaved = totalSaved.add(g.getSavedAmountBigDecimal());
             if (g.getStatus() == Goal.GoalStatus.ACHIEVED) {
                 achievedCount++;
             }
@@ -112,12 +114,15 @@ public class GoalServlet extends HttpServlet {
         String deadlineStr = request.getParameter("deadline");
 
         try {
-            double target = Double.parseDouble(targetStr);
+            BigDecimal target = new BigDecimal(targetStr.replace(",", "").trim()).setScale(2, RoundingMode.HALF_UP);
+            if (target.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("Target amount must be greater than zero.");
+            }
             LocalDate deadline = (deadlineStr != null && !deadlineStr.isEmpty())
                     ? LocalDate.parse(deadlineStr)
                     : LocalDate.now().plusMonths(6);
 
-            Goal goal = new Goal(userId, title, description, target, 0.0, deadline, Goal.GoalStatus.IN_PROGRESS);
+            Goal goal = new Goal(userId, title, description, target, BigDecimal.ZERO, deadline, Goal.GoalStatus.IN_PROGRESS);
             ApiResponse<Goal> result = goalService.createGoal(goal);
 
             if (result.isSuccess()) {
@@ -138,7 +143,10 @@ public class GoalServlet extends HttpServlet {
 
         try {
             int goalId = Integer.parseInt(goalIdStr);
-            double amount = Double.parseDouble(amountStr);
+            BigDecimal amount = new BigDecimal(amountStr.replace(",", "").trim()).setScale(2, RoundingMode.HALF_UP);
+            if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("Amount must be greater than zero.");
+            }
 
             ApiResponse<Goal> result = goalService.addSavings(goalId, userId, amount);
             if (result.isSuccess()) {
@@ -164,8 +172,14 @@ public class GoalServlet extends HttpServlet {
 
         try {
             int id = Integer.parseInt(idStr);
-            double target = Double.parseDouble(targetStr);
-            double saved = Double.parseDouble(savedStr);
+            BigDecimal target = new BigDecimal(targetStr.replace(",", "").trim()).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal saved = new BigDecimal(savedStr.replace(",", "").trim()).setScale(2, RoundingMode.HALF_UP);
+            if (target.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("Target amount must be greater than zero.");
+            }
+            if (saved.compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("Saved amount cannot be negative.");
+            }
             LocalDate deadline = LocalDate.parse(deadlineStr);
             Goal.GoalStatus status = Goal.GoalStatus.valueOf(statusStr);
 

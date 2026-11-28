@@ -4,6 +4,8 @@ import com.myfinance.dao.interfaces.GoalDAO;
 import com.myfinance.model.Goal;
 import com.myfinance.util.DBConnection;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -29,8 +31,8 @@ public class GoalDAOImpl implements GoalDAO {
             ps.setInt(1, goal.getUserId());
             ps.setString(2, goal.getTitle());
             ps.setString(3, goal.getDescription());
-            ps.setDouble(4, goal.getTargetAmount());
-            ps.setDouble(5, goal.getSavedAmount());
+            ps.setBigDecimal(4, goal.getTargetAmountBigDecimal() != null ? goal.getTargetAmountBigDecimal().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            ps.setBigDecimal(5, goal.getSavedAmountBigDecimal() != null ? goal.getSavedAmountBigDecimal().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             ps.setDate(6, Date.valueOf(goal.getDeadline()));
             ps.setString(7, goal.getStatus() != null ? goal.getStatus().name() : Goal.GoalStatus.IN_PROGRESS.name());
 
@@ -140,8 +142,8 @@ public class GoalDAOImpl implements GoalDAO {
 
             ps.setString(1, goal.getTitle());
             ps.setString(2, goal.getDescription());
-            ps.setDouble(3, goal.getTargetAmount());
-            ps.setDouble(4, goal.getSavedAmount());
+            ps.setBigDecimal(3, goal.getTargetAmountBigDecimal() != null ? goal.getTargetAmountBigDecimal().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            ps.setBigDecimal(4, goal.getSavedAmountBigDecimal() != null ? goal.getSavedAmountBigDecimal().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             ps.setDate(5, Date.valueOf(goal.getDeadline()));
             ps.setString(6, goal.getStatus() != null ? goal.getStatus().name() : Goal.GoalStatus.IN_PROGRESS.name());
             ps.setInt(7, goal.getId());
@@ -152,32 +154,38 @@ public class GoalDAOImpl implements GoalDAO {
     }
 
     @Override
-    public boolean updateSavedAmount(int goalId, int userId, double additionalAmount) throws SQLException {
+    public boolean updateSavedAmount(int goalId, int userId, BigDecimal additionalAmount) throws SQLException {
         String selectSql = "SELECT target_amount, saved_amount FROM goals WHERE id = ? AND user_id = ?";
         String updateSql = "UPDATE goals SET saved_amount = ?, status = ? WHERE id = ? AND user_id = ?";
 
         try (Connection conn = DBConnection.getConnection()) {
-            double currentSaved = 0.0;
-            double targetAmount = 0.0;
+            BigDecimal currentSaved = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            BigDecimal targetAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
             try (PreparedStatement psSelect = conn.prepareStatement(selectSql)) {
                 psSelect.setInt(1, goalId);
                 psSelect.setInt(2, userId);
                 try (ResultSet rs = psSelect.executeQuery()) {
                     if (rs.next()) {
-                        targetAmount = rs.getDouble("target_amount");
-                        currentSaved = rs.getDouble("saved_amount");
+                        BigDecimal t = rs.getBigDecimal("target_amount");
+                        if (t != null) targetAmount = t.setScale(2, RoundingMode.HALF_UP);
+                        BigDecimal s = rs.getBigDecimal("saved_amount");
+                        if (s != null) currentSaved = s.setScale(2, RoundingMode.HALF_UP);
                     } else {
                         return false;
                     }
                 }
             }
 
-            double newSaved = Math.max(0.0, currentSaved + additionalAmount);
-            String newStatus = newSaved >= targetAmount ? Goal.GoalStatus.ACHIEVED.name() : Goal.GoalStatus.IN_PROGRESS.name();
+            BigDecimal add = additionalAmount != null ? additionalAmount : BigDecimal.ZERO;
+            BigDecimal newSaved = currentSaved.add(add).setScale(2, RoundingMode.HALF_UP);
+            if (newSaved.compareTo(BigDecimal.ZERO) < 0) {
+                newSaved = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            }
+            String newStatus = newSaved.compareTo(targetAmount) >= 0 ? Goal.GoalStatus.ACHIEVED.name() : Goal.GoalStatus.IN_PROGRESS.name();
 
             try (PreparedStatement psUpdate = conn.prepareStatement(updateSql)) {
-                psUpdate.setDouble(1, newSaved);
+                psUpdate.setBigDecimal(1, newSaved);
                 psUpdate.setString(2, newStatus);
                 psUpdate.setInt(3, goalId);
                 psUpdate.setInt(4, userId);
@@ -185,6 +193,8 @@ public class GoalDAOImpl implements GoalDAO {
             }
         }
     }
+
+
 
     @Override
     public boolean markAsAchieved(int goalId, int userId) throws SQLException {
@@ -218,8 +228,10 @@ public class GoalDAOImpl implements GoalDAO {
         goal.setUserId(rs.getInt("user_id"));
         goal.setTitle(rs.getString("title"));
         goal.setDescription(rs.getString("description"));
-        goal.setTargetAmount(rs.getDouble("target_amount"));
-        goal.setSavedAmount(rs.getDouble("saved_amount"));
+        BigDecimal target = rs.getBigDecimal("target_amount");
+        goal.setTargetAmount(target != null ? target.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+        BigDecimal saved = rs.getBigDecimal("saved_amount");
+        goal.setSavedAmount(saved != null ? saved.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
 
         Date d = rs.getDate("deadline");
         if (d != null) {

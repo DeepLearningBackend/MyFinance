@@ -1,5 +1,7 @@
 package com.myfinance.model;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -10,32 +12,32 @@ public class Budget extends BaseEntity {
 
     private int userId;
     private String category;
-    private double limitAmount;
-    private double spentAmount;
+    private BigDecimal limitAmount;
+    private BigDecimal spentAmount;
     private LocalDate startDate;
     private LocalDate endDate;
 
     public Budget() {
         super();
-        this.spentAmount = 0.0;
+        this.spentAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     }
 
-    public Budget(int userId, String category, double limitAmount, double spentAmount, LocalDate startDate, LocalDate endDate) {
+    public Budget(int userId, String category, BigDecimal limitAmount, BigDecimal spentAmount, LocalDate startDate, LocalDate endDate) {
         super();
         this.userId = userId;
         this.category = category;
-        this.limitAmount = limitAmount;
-        this.spentAmount = spentAmount;
+        this.limitAmount = limitAmount != null ? limitAmount.setScale(2, RoundingMode.HALF_UP) : null;
+        this.spentAmount = spentAmount != null ? spentAmount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         this.startDate = startDate;
         this.endDate = endDate;
     }
 
-    public Budget(int id, int userId, String category, double limitAmount, double spentAmount, LocalDate startDate, LocalDate endDate, LocalDateTime createdAt) {
+    public Budget(int id, int userId, String category, BigDecimal limitAmount, BigDecimal spentAmount, LocalDate startDate, LocalDate endDate, LocalDateTime createdAt) {
         super(id, createdAt);
         this.userId = userId;
         this.category = category;
-        this.limitAmount = limitAmount;
-        this.spentAmount = spentAmount;
+        this.limitAmount = limitAmount != null ? limitAmount.setScale(2, RoundingMode.HALF_UP) : null;
+        this.spentAmount = spentAmount != null ? spentAmount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         this.startDate = startDate;
         this.endDate = endDate;
     }
@@ -48,7 +50,7 @@ public class Budget extends BaseEntity {
         if (category == null || category.trim().isEmpty() || category.trim().length() > 50) {
             return false;
         }
-        if (limitAmount <= 0.0) {
+        if (limitAmount == null || limitAmount.compareTo(BigDecimal.ZERO) <= 0) {
             return false;
         }
         if (startDate == null || endDate == null) {
@@ -66,10 +68,10 @@ public class Budget extends BaseEntity {
      * @return usage percentage (0.0 to 100.0+)
      */
     public double getUsagePercent() {
-        if (limitAmount <= 0.0) {
+        if (limitAmount == null || limitAmount.compareTo(BigDecimal.ZERO) <= 0 || spentAmount == null) {
             return 0.0;
         }
-        return (spentAmount / limitAmount) * 100.0;
+        return spentAmount.divide(limitAmount, 4, RoundingMode.HALF_UP).doubleValue() * 100.0;
     }
 
     /**
@@ -77,8 +79,14 @@ public class Budget extends BaseEntity {
      *
      * @return remaining amount (can be negative if over budget)
      */
-    public double getRemainingAmount() {
-        return limitAmount - spentAmount;
+    public BigDecimal getRemainingAmount() {
+        return getRemainingAmountBigDecimal();
+    }
+
+    public BigDecimal getRemainingAmountBigDecimal() {
+        BigDecimal lim = limitAmount != null ? limitAmount : BigDecimal.ZERO;
+        BigDecimal sp = spentAmount != null ? spentAmount : BigDecimal.ZERO;
+        return lim.subtract(sp).setScale(2, RoundingMode.HALF_UP);
     }
 
     /**
@@ -87,7 +95,10 @@ public class Budget extends BaseEntity {
      * @return true if spent amount is greater than or equal to limit
      */
     public boolean isOverBudget() {
-        return spentAmount >= limitAmount;
+        if (limitAmount == null || spentAmount == null) {
+            return false;
+        }
+        return spentAmount.compareTo(limitAmount) >= 0;
     }
 
     public int getUserId() {
@@ -106,20 +117,28 @@ public class Budget extends BaseEntity {
         this.category = category;
     }
 
-    public double getLimitAmount() {
+    public BigDecimal getLimitAmount() {
         return limitAmount;
     }
 
-    public void setLimitAmount(double limitAmount) {
-        this.limitAmount = limitAmount;
+    public BigDecimal getLimitAmountBigDecimal() {
+        return limitAmount;
     }
 
-    public double getSpentAmount() {
+    public void setLimitAmount(BigDecimal limitAmount) {
+        this.limitAmount = limitAmount != null ? limitAmount.setScale(2, RoundingMode.HALF_UP) : null;
+    }
+
+    public BigDecimal getSpentAmount() {
         return spentAmount;
     }
 
-    public void setSpentAmount(double spentAmount) {
-        this.spentAmount = spentAmount;
+    public BigDecimal getSpentAmountBigDecimal() {
+        return spentAmount;
+    }
+
+    public void setSpentAmount(BigDecimal spentAmount) {
+        this.spentAmount = spentAmount != null ? spentAmount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     }
 
     public LocalDate getStartDate() {

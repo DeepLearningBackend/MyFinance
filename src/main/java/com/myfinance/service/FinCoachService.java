@@ -16,6 +16,8 @@ import com.myfinance.util.CategoryMapper;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -344,59 +346,59 @@ public class FinCoachService {
         int year = today.getYear();
 
         try {
-            double digitalSpend = expenseDAO.getSumByUserIdAndMonth(userId, month, year);
-            double cashSpend = cashDAO.getTotalSpentByMonth(userId, month, year);
-            double cashInHand = cashDAO.getCashInHand(userId);
-            double totalSpend = digitalSpend + cashSpend;
+            BigDecimal digitalSpend = expenseDAO.getSumBigDecimalByUserIdAndMonth(userId, month, year);
+            BigDecimal cashSpend = cashDAO.getTotalSpentBigDecimalByMonth(userId, month, year);
+            BigDecimal cashInHand = cashDAO.getCashInHandBigDecimal(userId);
+            BigDecimal totalSpend = digitalSpend.add(cashSpend).setScale(2, RoundingMode.HALF_UP);
 
-            Map<String, Double> categoryTotals = expenseDAO.getCategoryTotalsByUserIdAndMonth(userId, month, year);
+            Map<String, BigDecimal> categoryTotals = expenseDAO.getCategoryTotalsBigDecimalByUserIdAndMonth(userId, month, year);
             List<Budget> budgets = budgetDAO.findByUserId(userId);
             List<Goal> goals = goalDAO.findByUserId(userId);
-            double dailyAllowance = allowanceService.getDailyAllowance(userId);
+            BigDecimal dailyAllowance = allowanceService.getDailyAllowance(userId);
 
             // Intent 1: Budget / Can I afford / Allowance
             if (q.contains("afford") || q.contains("allowance") || q.contains("today") || q.contains("left today")) {
                 answer.append("### 🎯 Daily Spending Allowance\n\n");
-                answer.append(String.format("You can safely spend **₹%,.2f today** without exceeding your active monthly budget limits.\n\n", dailyAllowance));
+                answer.append(String.format("You can safely spend **₹%,.2f today** without exceeding your active monthly budget limits.\n\n", dailyAllowance.doubleValue()));
 
                 String calc = String.format("Allowance calculation: Active budgets remaining amount ÷ %d days left in month = ₹%,.2f/day.",
-                        today.lengthOfMonth() - today.getDayOfMonth() + 1, dailyAllowance);
+                        today.lengthOfMonth() - today.getDayOfMonth() + 1, dailyAllowance.doubleValue());
                 calcSources.add(calc);
 
-                if (dailyAllowance <= 0) {
+                if (dailyAllowance.compareTo(BigDecimal.ZERO) <= 0) {
                     answer.append("⚠️ **Notice:** Your current budget is either exhausted or no active category budgets are set. Consider reviewing your budgets.\n\n");
                 } else {
-                    answer.append(String.format("💡 If you are deciding on a purchase today, keeping it under ₹%,.2f will keep you on track for the month.\n\n", dailyAllowance));
+                    answer.append(String.format("💡 If you are deciding on a purchase today, keeping it under ₹%,.2f will keep you on track for the month.\n\n", dailyAllowance.doubleValue()));
                 }
                 answer.append(String.format("> *Calculation Source:* %s\n\n", calc));
             }
             // Intent 2: Spending / Expenses / How much did I spend
             else if (q.contains("spend") || q.contains("expense") || q.contains("spent") || q.contains("how much") || q.contains("cost")) {
                 answer.append(String.format("### 💸 Monthly Spending Overview (%s %d)\n\n", today.getMonth().name(), year));
-                answer.append(String.format("Your total spending so far this month is **₹%,.2f**:\n", totalSpend));
-                answer.append(String.format("- **Digital Expenses:** ₹%,.2f\n", digitalSpend));
-                answer.append(String.format("- **Physical Cash Spent:** ₹%,.2f\n", cashSpend));
-                answer.append(String.format("- **Cash in Hand Remaining:** ₹%,.2f\n\n", cashInHand));
+                answer.append(String.format("Your total spending so far this month is **₹%,.2f**:\n", totalSpend.doubleValue()));
+                answer.append(String.format("- **Digital Expenses:** ₹%,.2f\n", digitalSpend.doubleValue()));
+                answer.append(String.format("- **Physical Cash Spent:** ₹%,.2f\n", cashSpend.doubleValue()));
+                answer.append(String.format("- **Cash in Hand Remaining:** ₹%,.2f\n\n", cashInHand.doubleValue()));
 
-                String calc1 = String.format("expenses table SUM(amount) for month %d/%d = ₹%,.2f", month, year, digitalSpend);
-                String calc2 = String.format("cash_entries table SUM(amount) for month %d/%d = ₹%,.2f", month, year, cashSpend);
+                String calc1 = String.format("expenses table SUM(amount) for month %d/%d = ₹%,.2f", month, year, digitalSpend.doubleValue());
+                String calc2 = String.format("cash_entries table SUM(amount) for month %d/%d = ₹%,.2f", month, year, cashSpend.doubleValue());
                 calcSources.add(calc1);
                 calcSources.add(calc2);
 
                 if (!categoryTotals.isEmpty()) {
                     answer.append("#### 📊 Top Spending Categories:\n");
                     int count = 0;
-                    for (Map.Entry<String, Double> entry : categoryTotals.entrySet()) {
-                        double pct = totalSpend > 0 ? (entry.getValue() / totalSpend) * 100.0 : 0;
-                        answer.append(String.format("- **%s:** ₹%,.2f (%.1f%% of month spend)\n", entry.getKey(), entry.getValue(), pct));
-                        calcSources.add(String.format("%s: (₹%,.2f ÷ ₹%,.2f) × 100 = %.1f%%", entry.getKey(), entry.getValue(), totalSpend, pct));
+                    for (Map.Entry<String, BigDecimal> entry : categoryTotals.entrySet()) {
+                        double pct = totalSpend.compareTo(BigDecimal.ZERO) > 0 ? (entry.getValue().doubleValue() / totalSpend.doubleValue()) * 100.0 : 0;
+                        answer.append(String.format("- **%s:** ₹%,.2f (%.1f%% of month spend)\n", entry.getKey(), entry.getValue().doubleValue(), pct));
+                        calcSources.add(String.format("%s: (₹%,.2f ÷ ₹%,.2f) × 100 = %.1f%%", entry.getKey(), entry.getValue().doubleValue(), totalSpend.doubleValue(), pct));
                         if (++count >= 4) break;
                     }
                     answer.append("\n");
                 }
 
                 answer.append(String.format("> *Calculation Source:* Combined digital (₹%,.2f) + cash (₹%,.2f) recorded in database for %s %d.\n\n",
-                        digitalSpend, cashSpend, today.getMonth().name(), year));
+                        digitalSpend.doubleValue(), cashSpend.doubleValue(), today.getMonth().name(), year));
             }
             // Intent 3: Budgets overview / Alert check
             else if (q.contains("budget")) {
@@ -407,18 +409,21 @@ public class FinCoachService {
                 } else {
                     answer.append("Here is how your budgets look this month:\n\n");
                     for (Budget b : budgets) {
-                        double limit = b.getLimitAmount();
-                        double spent = b.getSpentAmount();
-                        double rem = Math.max(0, limit - spent);
-                        double pct = limit > 0 ? (spent / limit) * 100.0 : 0.0;
+                        BigDecimal limit = b.getLimitAmountBigDecimal();
+                        BigDecimal spent = b.getSpentAmountBigDecimal();
+                        BigDecimal rem = b.getRemainingAmountBigDecimal();
+                        if (rem.compareTo(BigDecimal.ZERO) < 0) {
+                            rem = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                        }
+                        double pct = b.getUsagePercent();
 
                         String statusIcon = pct >= 100 ? "🚨 OVER LIMIT" : pct >= 90 ? "⚠️ CRITICAL" : pct >= 70 ? "⚡ WARNING" : "✅ ON TRACK";
 
                         answer.append(String.format("- **%s** (%s): ₹%,.2f spent of ₹%,.2f limit (%.1f%% used, **₹%,.2f left**)\n",
-                                b.getCategory(), statusIcon, spent, limit, pct, rem));
+                                b.getCategory(), statusIcon, spent.doubleValue(), limit.doubleValue(), pct, rem.doubleValue()));
 
                         calcSources.add(String.format("%s budget: limit ₹%,.2f − spent ₹%,.2f = ₹%,.2f remaining (%.1f%% used)",
-                                b.getCategory(), limit, spent, rem, pct));
+                                b.getCategory(), limit.doubleValue(), spent.doubleValue(), rem.doubleValue(), pct));
                     }
                     answer.append("\n> *Calculation Source:* budgets table limit_amount minus current spent_amount.\n\n");
                 }
@@ -431,16 +436,16 @@ public class FinCoachService {
                     calcSources.add("goals table: 0 active records.");
                 } else {
                     for (Goal g : goals) {
-                        double target = g.getTargetAmount();
-                        double saved = g.getSavedAmount();
-                        double pct = target > 0 ? (saved / target) * 100.0 : 0.0;
+                        BigDecimal target = g.getTargetAmountBigDecimal();
+                        BigDecimal saved = g.getSavedAmountBigDecimal();
+                        double pct = g.getProgressPercent();
                         long daysLeft = g.getDeadline() != null ? ChronoUnit.DAYS.between(today, g.getDeadline()) : 0;
 
                         answer.append(String.format("- **%s:** ₹%,.2f saved of ₹%,.2f (**%.1f%% achieved**) · %d days remaining\n",
-                                g.getTitle(), saved, target, pct, daysLeft));
+                                g.getTitle(), saved.doubleValue(), target.doubleValue(), pct, daysLeft));
 
                         calcSources.add(String.format("Goal '%s': (saved ₹%,.2f ÷ target ₹%,.2f) × 100 = %.1f%%; Days until %s = %d days",
-                                g.getTitle(), saved, target, pct, g.getDeadline(), daysLeft));
+                                g.getTitle(), saved.doubleValue(), target.doubleValue(), pct, g.getDeadline(), daysLeft));
                     }
                     answer.append("\n> *Calculation Source:* goals table saved_amount ÷ target_amount, deadline calendar diff.\n\n");
                 }
@@ -462,17 +467,17 @@ public class FinCoachService {
                 answer.append("- **30% Wants:** Dining out, shopping, entertainment, hobbies\n");
                 answer.append("- **20% Savings:** Emergency fund, goal savings, retirement\n\n");
 
-                if (totalSpend > 0) {
-                    double needsCalc = totalSpend * 0.50;
-                    double wantsCalc = totalSpend * 0.30;
-                    double savingsCalc = totalSpend * 0.20;
-                    answer.append(String.format("Applied to your current tracked monthly outflow of **₹%,.2f**:\n", totalSpend));
-                    answer.append(String.format("- **Target Needs (50%%):** ₹%,.2f\n", needsCalc));
-                    answer.append(String.format("- **Target Wants (30%%):** ₹%,.2f\n", wantsCalc));
-                    answer.append(String.format("- **Target Savings (20%%):** ₹%,.2f\n\n", savingsCalc));
+                if (totalSpend.compareTo(BigDecimal.ZERO) > 0) {
+                    BigDecimal needsCalc = totalSpend.multiply(new BigDecimal("0.50")).setScale(2, RoundingMode.HALF_UP);
+                    BigDecimal wantsCalc = totalSpend.multiply(new BigDecimal("0.30")).setScale(2, RoundingMode.HALF_UP);
+                    BigDecimal savingsCalc = totalSpend.multiply(new BigDecimal("0.20")).setScale(2, RoundingMode.HALF_UP);
+                    answer.append(String.format("Applied to your current tracked monthly outflow of **₹%,.2f**:\n", totalSpend.doubleValue()));
+                    answer.append(String.format("- **Target Needs (50%%):** ₹%,.2f\n", needsCalc.doubleValue()));
+                    answer.append(String.format("- **Target Wants (30%%):** ₹%,.2f\n", wantsCalc.doubleValue()));
+                    answer.append(String.format("- **Target Savings (20%%):** ₹%,.2f\n\n", savingsCalc.doubleValue()));
 
                     String src = String.format("Outflow ₹%,.2f applied to 50%% (₹%,.2f), 30%% (₹%,.2f), 20%% (₹%,.2f)",
-                            totalSpend, needsCalc, wantsCalc, savingsCalc);
+                            totalSpend.doubleValue(), needsCalc.doubleValue(), wantsCalc.doubleValue(), savingsCalc.doubleValue());
                     calcSources.add(src);
                     answer.append(String.format("> *Calculation Source:* %s.\n\n", src));
                 }

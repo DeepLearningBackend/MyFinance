@@ -7,6 +7,8 @@ import com.myfinance.model.FinanceOperation;
 import com.myfinance.model.Goal;
 import com.myfinance.util.ApiResponse;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -89,10 +91,11 @@ public class GoalService implements FinanceOperation<Goal, ApiResponse<Goal>> {
      * @param amount amount deposited
      * @return updated Goal
      */
-    public ApiResponse<Goal> addSavings(int goalId, int userId, double amount) {
-        if (amount <= 0.0) {
+    public ApiResponse<Goal> addSavings(int goalId, int userId, BigDecimal amount) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             return ApiResponse.error("Savings amount must be positive.");
         }
+        amount = amount.setScale(2, RoundingMode.HALF_UP);
 
         try {
             Goal goal = goalDAO.findByIdAndUserId(goalId, userId);
@@ -106,7 +109,7 @@ public class GoalService implements FinanceOperation<Goal, ApiResponse<Goal>> {
                 String msg = refreshed.getStatus() == Goal.GoalStatus.ACHIEVED
                         ? "🎉 CONGRATULATIONS! You have fully achieved this financial goal!"
                         : String.format("Deposited ₹%,.2f towards '%s'. Current progress: %.1f%%",
-                        amount, refreshed.getTitle(), refreshed.getProgressPercent());
+                        amount.doubleValue(), refreshed.getTitle(), refreshed.getProgressPercent());
                 return ApiResponse.ok(msg, refreshed);
             }
             return ApiResponse.error("Failed to record savings.");
@@ -183,7 +186,7 @@ public class GoalService implements FinanceOperation<Goal, ApiResponse<Goal>> {
         }
 
         double percent = goal.getProgressPercent();
-        double remaining = goal.getRemainingAmount();
+        BigDecimal remaining = goal.getRemainingAmountBigDecimal();
         long daysLeft = goal.getDaysLeft();
         boolean isAchieved = goal.getStatus() == Goal.GoalStatus.ACHIEVED || percent >= 100.0;
         boolean isOverdue = !isAchieved && daysLeft < 0;
@@ -239,10 +242,11 @@ public class GoalService implements FinanceOperation<Goal, ApiResponse<Goal>> {
     @Override
     public String summarize(int userId) {
         List<Goal> active = getUserGoals(userId, Goal.GoalStatus.IN_PROGRESS);
-        double totalSaved = active.stream()
-                .mapToDouble(Goal::getSavedAmount)
-                .sum();
+        BigDecimal totalSaved = active.stream()
+                .map(Goal::getSavedAmountBigDecimal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
         return String.format("%d active goal%s · ₹%,.2f saved so far",
-                active.size(), active.size() == 1 ? "" : "s", totalSaved);
+                active.size(), active.size() == 1 ? "" : "s", totalSaved.doubleValue());
     }
 }

@@ -5,6 +5,7 @@ import org.apache.catalina.core.StandardContext;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.catalina.webresources.DirResourceSet;
 import org.apache.catalina.webresources.StandardRoot;
+import org.apache.tomcat.util.http.Rfc6265CookieProcessor;
 
 import java.io.File;
 
@@ -35,6 +36,11 @@ public class AppServer {
         StandardContext ctx = (StandardContext) tomcat.addWebapp(CONTEXT_PATH, webappDir.getAbsolutePath());
         ctx.setParentClassLoader(AppServer.class.getClassLoader());
 
+        // Configure cookie processor with SameSite=Lax for session cookie hardening
+        Rfc6265CookieProcessor cookieProcessor = new Rfc6265CookieProcessor();
+        cookieProcessor.setSameSiteCookies("lax");
+        ctx.setCookieProcessor(cookieProcessor);
+
         File additionWebInfClasses = new File("target/classes");
         if (additionWebInfClasses.exists()) {
             WebResourceRoot resources = new StandardRoot(ctx);
@@ -57,7 +63,25 @@ public class AppServer {
         System.out.println("=======================================================");
         com.myfinance.util.DBConnection.printTimezoneDiagnostics();
 
-        tomcat.start();
+        try {
+            tomcat.start();
+        } catch (org.apache.catalina.LifecycleException e) {
+            Throwable cause = e;
+            boolean isBindException = false;
+            while (cause != null) {
+                if (cause instanceof java.net.BindException || (cause.getMessage() != null && cause.getMessage().contains("Address already in use"))) {
+                    isBindException = true;
+                    break;
+                }
+                cause = cause.getCause();
+            }
+            if (isBindException) {
+                System.err.println("Port " + PORT + " is already in use. Stop the other MyFinance instance and try again.");
+                System.exit(1);
+            }
+            throw e;
+        }
+
         tomcat.getServer().await();
     }
 }

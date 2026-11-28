@@ -4,6 +4,8 @@ import com.myfinance.dao.interfaces.SmsDAO;
 import com.myfinance.model.SmsQueueItem;
 import com.myfinance.util.DBConnection;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -27,7 +29,11 @@ public class SmsDAOImpl implements SmsDAO {
 
             ps.setInt(1, item.getUserId());
             ps.setString(2, item.getRawSms());
-            ps.setDouble(3, item.getParsedAmount());
+            if (item.getParsedAmountBigDecimal() != null) {
+                ps.setBigDecimal(3, item.getParsedAmountBigDecimal().setScale(2, RoundingMode.HALF_UP));
+            } else {
+                ps.setBigDecimal(3, null);
+            }
             ps.setString(4, item.getParsedMerchant());
             ps.setString(5, item.getUpiRef());
             ps.setString(6, item.getStatus() != null ? item.getStatus().name() : SmsQueueItem.Status.PENDING.name());
@@ -149,7 +155,8 @@ public class SmsDAOImpl implements SmsDAO {
         item.setId(rs.getInt("id"));
         item.setUserId(rs.getInt("user_id"));
         item.setRawSms(rs.getString("raw_sms"));
-        item.setParsedAmount(rs.getDouble("parsed_amount"));
+        BigDecimal parsedAmt = rs.getBigDecimal("parsed_amount");
+        item.setParsedAmount(parsedAmt != null ? parsedAmt.setScale(2, RoundingMode.HALF_UP) : null);
         item.setParsedMerchant(rs.getString("parsed_merchant"));
         item.setUpiRef(rs.getString("upi_ref"));
 

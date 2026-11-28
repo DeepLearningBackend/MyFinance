@@ -1,6 +1,7 @@
 package com.myfinance.dao.interfaces;
 
 import com.myfinance.model.Expense;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
@@ -113,7 +114,10 @@ public interface ExpenseDAO {
      * @return sum of expense amounts
      * @throws SQLException if database error occurs
      */
-    double getSumByUserIdAndMonth(int userId, int month, int year) throws SQLException;
+    BigDecimal getSumByUserIdAndMonth(int userId, int month, int year) throws SQLException;
+    default BigDecimal getSumBigDecimalByUserIdAndMonth(int userId, int month, int year) throws SQLException {
+        return getSumByUserIdAndMonth(userId, month, year);
+    }
 
     /**
      * Sums total digital expenses for a user across all time.
@@ -122,7 +126,10 @@ public interface ExpenseDAO {
      * @return all-time total
      * @throws SQLException if database error occurs
      */
-    double getTotalSpentByUserId(int userId) throws SQLException;
+    BigDecimal getTotalSpentByUserId(int userId) throws SQLException;
+    default BigDecimal getTotalSpentBigDecimalByUserId(int userId) throws SQLException {
+        return getTotalSpentByUserId(userId);
+    }
 
     /**
      * Groups monthly spending by category into a category-total map.
@@ -133,7 +140,10 @@ public interface ExpenseDAO {
      * @return map of category name to total spent
      * @throws SQLException if database error occurs
      */
-    Map<String, Double> getCategoryTotalsByUserIdAndMonth(int userId, int month, int year) throws SQLException;
+    Map<String, BigDecimal> getCategoryTotalsByUserIdAndMonth(int userId, int month, int year) throws SQLException;
+    default Map<String, BigDecimal> getCategoryTotalsBigDecimalByUserIdAndMonth(int userId, int month, int year) throws SQLException {
+        return getCategoryTotalsByUserIdAndMonth(userId, month, year);
+    }
 
     /**
      * Groups all-time spending by category.
@@ -142,7 +152,10 @@ public interface ExpenseDAO {
      * @return map of category to total
      * @throws SQLException if database error occurs
      */
-    Map<String, Double> getAllTimeCategoryTotalsByUserId(int userId) throws SQLException;
+    Map<String, BigDecimal> getAllTimeCategoryTotalsByUserId(int userId) throws SQLException;
+    default Map<String, BigDecimal> getAllTimeCategoryTotalsBigDecimalByUserId(int userId) throws SQLException {
+        return getAllTimeCategoryTotalsByUserId(userId);
+    }
 
     /**
      * Returns all expenses in the system (admin view).

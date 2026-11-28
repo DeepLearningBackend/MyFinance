@@ -164,7 +164,7 @@ public final class DBConnection {
             Connection conn = getMysqlPool().getConnection();
             logMySQLNoticeOnce();
             return conn;
-        } catch (SQLException e) {
+        } catch (Exception e) {
             // MySQL pool cannot provide a connection — switch to H2 fallback
             useFallbackH2 = true;
             String msg = "MySQL connection failed (" + e.getMessage() + "). Falling back to embedded H2 database...";

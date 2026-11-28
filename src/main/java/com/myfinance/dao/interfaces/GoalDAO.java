@@ -1,6 +1,7 @@
 package com.myfinance.dao.interfaces;
 
 import com.myfinance.model.Goal;
+import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.List;
 
@@ -82,7 +83,7 @@ public interface GoalDAO {
      * @return true if updated, false otherwise
      * @throws SQLException if database error occurs
      */
-    boolean updateSavedAmount(int goalId, int userId, double additionalAmount) throws SQLException;
+    boolean updateSavedAmount(int goalId, int userId, BigDecimal additionalAmount) throws SQLException;
 
     /**
      * Transitions a goal's status to ACHIEVED upon completion.

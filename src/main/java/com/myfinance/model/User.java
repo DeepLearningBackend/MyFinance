@@ -1,5 +1,7 @@
 package com.myfinance.model;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -28,16 +30,16 @@ public class User extends BaseEntity {
     private String password;
     private Role role;
     private Status status;
-    private double monthlyIncome;
-    private double cashInHand;
+    private BigDecimal monthlyIncome;
+    private BigDecimal cashInHand;
     private String apiToken;
 
     public User() {
         super();
         this.role = Role.USER;
         this.status = Status.ACTIVE;
-        this.monthlyIncome = 0.0;
-        this.cashInHand = 0.0;
+        this.monthlyIncome = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        this.cashInHand = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         this.apiToken = generateApiToken();
     }
 
@@ -48,21 +50,21 @@ public class User extends BaseEntity {
         this.password = password;
         this.role = role != null ? role : Role.USER;
         this.status = status != null ? status : Status.ACTIVE;
-        this.monthlyIncome = 0.0;
-        this.cashInHand = 0.0;
+        this.monthlyIncome = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        this.cashInHand = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         this.apiToken = generateApiToken();
     }
 
     public User(int id, String name, String email, String password, Role role, Status status,
-                double monthlyIncome, double cashInHand, String apiToken, LocalDateTime createdAt) {
+                BigDecimal monthlyIncome, BigDecimal cashInHand, String apiToken, LocalDateTime createdAt) {
         super(id, createdAt);
         this.name = name;
         this.email = email;
         this.password = password;
         this.role = role != null ? role : Role.USER;
         this.status = status != null ? status : Status.ACTIVE;
-        this.monthlyIncome = monthlyIncome;
-        this.cashInHand = cashInHand;
+        this.monthlyIncome = monthlyIncome != null ? monthlyIncome.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        this.cashInHand = cashInHand != null ? cashInHand.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         this.apiToken = apiToken != null ? apiToken : generateApiToken();
     }
 
@@ -129,20 +131,28 @@ public class User extends BaseEntity {
         this.status = status;
     }
 
-    public double getMonthlyIncome() {
+    public BigDecimal getMonthlyIncome() {
         return monthlyIncome;
     }
 
-    public void setMonthlyIncome(double monthlyIncome) {
-        this.monthlyIncome = monthlyIncome;
+    public BigDecimal getMonthlyIncomeBigDecimal() {
+        return monthlyIncome;
     }
 
-    public double getCashInHand() {
+    public void setMonthlyIncome(BigDecimal monthlyIncome) {
+        this.monthlyIncome = monthlyIncome != null ? monthlyIncome.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    public BigDecimal getCashInHand() {
         return cashInHand;
     }
 
-    public void setCashInHand(double cashInHand) {
-        this.cashInHand = cashInHand;
+    public BigDecimal getCashInHandBigDecimal() {
+        return cashInHand;
+    }
+
+    public void setCashInHand(BigDecimal cashInHand) {
+        this.cashInHand = cashInHand != null ? cashInHand.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     }
 
     public String getApiToken() {

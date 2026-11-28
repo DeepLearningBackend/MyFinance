@@ -12,6 +12,8 @@ import com.myfinance.model.SpendGuardAlert;
 import com.myfinance.util.ApiResponse;
 import com.myfinance.util.CategoryMapper;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -138,20 +140,20 @@ public class BudgetService implements FinanceOperation<Budget, ApiResponse<Budge
 
                 double usage = b.getUsagePercent();
                 String icon = Category.getIconForCategory(b.getCategory());
-                double limit = b.getLimitAmount();
-                double spent = b.getSpentAmount();
-                double remaining = b.getRemainingAmount();
+                BigDecimal limit = b.getLimitAmountBigDecimal();
+                BigDecimal spent = b.getSpentAmountBigDecimal();
+                BigDecimal remaining = b.getRemainingAmountBigDecimal();
 
                 if (usage >= 100.0) {
-                    double over = Math.abs(remaining);
+                    BigDecimal over = remaining.abs();
                     alerts.add(String.format("🚨 %s %s: ₹%,.2f budget − ₹%,.2f spent = −₹%,.2f (over limit) (OVER LIMIT, %,.2f%% used)",
-                            icon, b.getCategory(), limit, spent, over, usage));
+                            icon, b.getCategory(), limit.doubleValue(), spent.doubleValue(), over.doubleValue(), usage));
                 } else if (usage >= 90.0) {
                     alerts.add(String.format("⚠️ %s %s: ₹%,.2f budget − ₹%,.2f spent = ₹%,.2f left (critically close to limit, %,.2f%% used)",
-                            icon, b.getCategory(), limit, spent, remaining, usage));
+                            icon, b.getCategory(), limit.doubleValue(), spent.doubleValue(), remaining.doubleValue(), usage));
                 } else if (usage >= 70.0) {
                     alerts.add(String.format("🔔 %s %s: ₹%,.2f budget − ₹%,.2f spent = ₹%,.2f left (near limit, %,.2f%% used, %.0f%%)",
-                            icon, b.getCategory(), limit, spent, remaining, usage, usage));
+                            icon, b.getCategory(), limit.doubleValue(), spent.doubleValue(), remaining.doubleValue(), usage, usage));
                 }
             }
         } catch (SQLException e) {
@@ -170,7 +172,7 @@ public class BudgetService implements FinanceOperation<Budget, ApiResponse<Budge
      * @param newAmount prospective expense amount
      * @return {@link SpendGuardAlert} or null if within normal safe threshold
      */
-    public SpendGuardAlert checkBeforeExpense(int userId, String category, double newAmount) {
+    public SpendGuardAlert checkBeforeExpense(int userId, String category, BigDecimal newAmount) {
         return checkBeforeExpense(userId, category, newAmount, LocalDate.now());
     }
 
@@ -183,9 +185,14 @@ public class BudgetService implements FinanceOperation<Budget, ApiResponse<Budge
      * @param expenseDate date of the prospective expense
      * @return {@link SpendGuardAlert} or null if within normal safe threshold
      */
-    public SpendGuardAlert checkBeforeExpense(int userId, String category, double newAmount, LocalDate expenseDate) {
+    public SpendGuardAlert checkBeforeExpense(int userId, String category, BigDecimal newAmount, LocalDate expenseDate) {
         if (expenseDate == null) {
             expenseDate = LocalDate.now();
+        }
+        if (newAmount == null) {
+            newAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        } else {
+            newAmount = newAmount.setScale(2, RoundingMode.HALF_UP);
         }
         String normalizedCategory = CategoryMapper.normalize(category);
         try {
@@ -200,18 +207,20 @@ public class BudgetService implements FinanceOperation<Budget, ApiResponse<Budge
                 return null;
             }
 
-            double limit = budget.getLimitAmount();
-            if (limit <= 0) {
+            BigDecimal limit = budget.getLimitAmountBigDecimal();
+            if (limit == null || limit.compareTo(BigDecimal.ZERO) <= 0) {
                 return null;
             }
 
-            double currentSpent = budget.getSpentAmount();
-            double prospectiveSpent = currentSpent + newAmount;
-            double prospectivePercent = (prospectiveSpent / limit) * 100.0;
+            BigDecimal currentSpent = budget.getSpentAmountBigDecimal() != null ? budget.getSpentAmountBigDecimal() : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            BigDecimal prospectiveSpent = currentSpent.add(newAmount).setScale(2, RoundingMode.HALF_UP);
+            double prospectivePercent = prospectiveSpent.divide(limit, 4, RoundingMode.HALF_UP).doubleValue() * 100.0;
             String formula = SpendGuardAlert.buildFormula(currentSpent, newAmount, prospectiveSpent, limit);
 
-            // Spend Guard threshold: prospective spending > 100% triggers OVER_LIMIT alert
-            if (prospectivePercent > 100.0) {
+            BigDecimal nearLimitThreshold = limit.multiply(new BigDecimal("0.80")).setScale(2, RoundingMode.HALF_UP);
+
+            // Spend Guard threshold: prospective spending > limit triggers OVER_LIMIT alert
+            if (prospectiveSpent.compareTo(limit) > 0) {
                 // Exceeds 100% -> "over limit"
                 String msg = "Oops, you've gone over 🙈 (" + formula + ")";
                 return new SpendGuardAlert(
@@ -219,7 +228,7 @@ public class BudgetService implements FinanceOperation<Budget, ApiResponse<Budge
                         currentSpent, newAmount, limit, prospectiveSpent, prospectivePercent
                 );
             // Spend Guard threshold: prospective spending >= 80% triggers NEAR_LIMIT warning banner
-            } else if (prospectivePercent >= 80.0) {
+            } else if (prospectiveSpent.compareTo(nearLimitThreshold) >= 0) {
                 // Reaches 80% or more -> "near limit"
                 String msg = "Heads up! Approaching limit (" + formula + ")";
                 return new SpendGuardAlert(
@@ -236,7 +245,7 @@ public class BudgetService implements FinanceOperation<Budget, ApiResponse<Budge
     /**
      * Spend Guard simulation check before inserting an expense (Legacy helper).
      */
-    public String checkSpendGuard(int userId, String category, double newAmount) {
+    public String checkSpendGuard(int userId, String category, BigDecimal newAmount) {
         SpendGuardAlert alert = checkBeforeExpense(userId, category, newAmount);
         return alert != null ? alert.getMessage() : null;
     }
@@ -275,11 +284,12 @@ public class BudgetService implements FinanceOperation<Budget, ApiResponse<Budge
         long active = budgets.stream()
                 .filter(b -> b.getEndDate() == null || !b.getEndDate().isBefore(LocalDate.now()))
                 .count();
-        double totalLimit = budgets.stream()
+        BigDecimal totalLimit = budgets.stream()
                 .filter(b -> b.getEndDate() == null || !b.getEndDate().isBefore(LocalDate.now()))
-                .mapToDouble(Budget::getLimitAmount)
-                .sum();
+                .map(Budget::getLimitAmountBigDecimal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
         return String.format("%d active budget%s · ₹%,.2f total limit",
-                active, active == 1 ? "" : "s", totalLimit);
+                active, active == 1 ? "" : "s", totalLimit.doubleValue());
     }
 }

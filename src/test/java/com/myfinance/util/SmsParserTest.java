@@ -3,6 +3,8 @@ package com.myfinance.util;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 @DisplayName("SmsParser Unit Tests for Multi-Bank Format Parsing")
@@ -16,7 +18,7 @@ class SmsParserTest {
 
         assertTrue(res.isSuccess());
         assertTrue(res.isDebit());
-        assertEquals(450.00, res.getAmount(), 0.001);
+        assertEquals(0, res.getAmount().compareTo(new BigDecimal("450.00")));
         assertEquals("Swiggy", res.getMerchant());
         assertEquals("123456789012", res.getUpiRef());
     }
@@ -29,7 +31,7 @@ class SmsParserTest {
 
         assertTrue(res.isSuccess());
         assertTrue(res.isDebit());
-        assertEquals(780.00, res.getAmount(), 0.001);
+        assertEquals(0, res.getAmount().compareTo(new BigDecimal("780.00")));
         assertEquals("UBER", res.getMerchant());
         assertEquals("112233445566", res.getUpiRef());
     }
@@ -42,7 +44,7 @@ class SmsParserTest {
 
         assertTrue(res.isSuccess());
         assertTrue(res.isDebit());
-        assertEquals(2400.00, res.getAmount(), 0.001);
+        assertEquals(0, res.getAmount().compareTo(new BigDecimal("2400.00")));
         assertEquals("Amazon Pay", res.getMerchant());
         assertEquals("334455667788", res.getUpiRef());
     }
@@ -55,7 +57,7 @@ class SmsParserTest {
 
         assertTrue(res.isSuccess());
         assertTrue(res.isDebit());
-        assertEquals(620.00, res.getAmount(), 0.001);
+        assertEquals(0, res.getAmount().compareTo(new BigDecimal("620.00")));
         assertEquals("Starbucks", res.getMerchant());
         assertEquals("556677889900", res.getUpiRef());
     }
@@ -68,7 +70,7 @@ class SmsParserTest {
 
         assertTrue(res.isSuccess());
         assertTrue(res.isDebit());
-        assertEquals(350.00, res.getAmount(), 0.001);
+        assertEquals(0, res.getAmount().compareTo(new BigDecimal("350.00")));
         assertEquals("Blinkit", res.getMerchant());
         assertEquals("998877665544", res.getUpiRef());
     }
@@ -86,7 +88,7 @@ class SmsParserTest {
 
         SmsParser.ParsedResult res = SmsParser.parse("{sms_message}");
         assertFalse(res.isSuccess());
-        assertEquals(0.0, res.getAmount(), 0.001);
+        assertEquals(0, res.getAmount().compareTo(BigDecimal.ZERO));
         assertFalse(res.isDebit());
     }
 
@@ -97,7 +99,7 @@ class SmsParserTest {
         SmsParser.ParsedResult res = SmsParser.parse(sms);
 
         assertFalse(res.isDebit(), "Credit transaction must not be marked as debit");
-        assertEquals(500.00, res.getAmount(), 0.001);
+        assertEquals(0, res.getAmount().compareTo(new BigDecimal("500.00")));
         assertTrue(res.isSuccess());
     }
 
@@ -109,7 +111,7 @@ class SmsParserTest {
 
         assertTrue(res.isSuccess());
         assertTrue(res.isDebit());
-        assertEquals(1500.00, res.getAmount(), 0.001);
+        assertEquals(0, res.getAmount().compareTo(new BigDecimal("1500.00")));
         assertEquals("Amazon", res.getMerchant());
         assertEquals("987654321012", res.getUpiRef());
     }

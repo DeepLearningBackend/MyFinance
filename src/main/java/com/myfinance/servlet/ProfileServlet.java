@@ -103,12 +103,18 @@ public class ProfileServlet extends HttpServlet {
                     }
                     if (incomeStr != null && !incomeStr.trim().isEmpty()) {
                         try {
-                            user.setMonthlyIncome(Double.parseDouble(incomeStr.trim()));
+                            java.math.BigDecimal inc = new java.math.BigDecimal(incomeStr.replace(",", "").trim()).setScale(2, java.math.RoundingMode.HALF_UP);
+                            if (inc.compareTo(java.math.BigDecimal.ZERO) >= 0) {
+                                user.setMonthlyIncome(inc);
+                            }
                         } catch (NumberFormatException ignored) {}
                     }
                     if (cashStr != null && !cashStr.trim().isEmpty()) {
                         try {
-                            user.setCashInHand(Double.parseDouble(cashStr.trim()));
+                            java.math.BigDecimal csh = new java.math.BigDecimal(cashStr.replace(",", "").trim()).setScale(2, java.math.RoundingMode.HALF_UP);
+                            if (csh.compareTo(java.math.BigDecimal.ZERO) >= 0) {
+                                user.setCashInHand(csh);
+                            }
                         } catch (NumberFormatException ignored) {}
                     }
 

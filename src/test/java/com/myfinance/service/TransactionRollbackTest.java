@@ -1,24 +1,14 @@
 package com.myfinance.service;
 
-import com.myfinance.dao.impl.BudgetDAOImpl;
-import com.myfinance.dao.impl.CashDAOImpl;
-import com.myfinance.dao.impl.ExpenseDAOImpl;
-import com.myfinance.dao.impl.SmsDAOImpl;
-import com.myfinance.dao.impl.UserDAOImpl;
-import com.myfinance.dao.interfaces.BudgetDAO;
-import com.myfinance.dao.interfaces.CashDAO;
-import com.myfinance.dao.interfaces.ExpenseDAO;
-import com.myfinance.dao.interfaces.SmsDAO;
-import com.myfinance.dao.interfaces.UserDAO;
+import com.myfinance.dao.impl.*;
+import com.myfinance.dao.interfaces.*;
 import com.myfinance.exception.DatabaseException;
-import com.myfinance.model.CashEntry;
-import com.myfinance.model.Expense;
-import com.myfinance.model.SmsQueueItem;
-import com.myfinance.model.User;
+import com.myfinance.model.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -27,7 +17,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@DisplayName("Transaction Rollback Tests (H2 Database)")
+@DisplayName("JDBC Transaction Boundary and Rollback Verification Tests")
 class TransactionRollbackTest {
 
     private UserDAO userDAO;
@@ -46,7 +36,7 @@ class TransactionRollbackTest {
         // Create a distinct user for the test
         String email = "tx_user_" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
         testUser = new User("Tx User", email, "secret123", User.Role.USER, User.Status.ACTIVE);
-        testUser.setCashInHand(5000.0);
+        testUser.setCashInHand(new BigDecimal("5000.00"));
         userDAO.save(testUser);
     }
 
@@ -62,7 +52,7 @@ class TransactionRollbackTest {
         };
 
         ExpenseService service = new ExpenseService(expenseDAO, failingBudgetDAO);
-        Expense expense = new Expense(testUser.getId(), "Tx Test Dinner", 350.0, "Food & Dining", LocalDate.now(), "MANUAL", null, "Testing rollback");
+        Expense expense = new Expense(testUser.getId(), "Tx Test Dinner", new BigDecimal("350.00"), "Food & Dining", LocalDate.now(), "MANUAL", null, "Testing rollback");
 
         // The addExpense operation must throw DatabaseException due to budget failure
         assertThrows(DatabaseException.class, () -> service.addExpense(expense));
@@ -82,13 +72,13 @@ class TransactionRollbackTest {
         // CashDAO subclass that throws an exception during deductCashInHand
         CashDAO failingCashDAO = new CashDAOImpl() {
             @Override
-            public boolean deductCashInHand(Connection conn, int userId, double amount) throws SQLException {
+            public boolean deductCashInHand(Connection conn, int userId, BigDecimal amount) throws SQLException {
                 throw new SQLException("Simulated cash_in_hand deduction failure");
             }
         };
 
         CashService service = new CashService(failingCashDAO);
-        CashEntry entry = new CashEntry(testUser.getId(), 200.0, "Food & Dining", LocalDate.now(), "Coffee with cash");
+        CashEntry entry = new CashEntry(testUser.getId(), new BigDecimal("200.00"), "Food & Dining", LocalDate.now(), "Coffee with cash");
 
         assertThrows(DatabaseException.class, () -> service.addCashExpense(entry));
 
@@ -97,8 +87,8 @@ class TransactionRollbackTest {
             List<CashEntry> entries = cashDAO.findByUserId(testUser.getId());
             assertTrue(entries.isEmpty(), "Cash entry must NOT be saved when balance deduction fails");
 
-            double currentCash = cashDAO.getCashInHand(testUser.getId());
-            assertEquals(5000.0, currentCash, 0.001, "Cash in hand must remain at initial amount after rollback");
+            BigDecimal currentCash = cashDAO.getCashInHand(testUser.getId());
+            assertEquals(0, new BigDecimal("5000.00").compareTo(currentCash), "Cash in hand must remain at initial amount after rollback");
         } catch (SQLException e) {
             fail("Querying cash entries failed: " + e.getMessage());
         }
@@ -108,7 +98,7 @@ class TransactionRollbackTest {
     @DisplayName("SMS confirmation rolls back expense when SMS status update fails")
     void testSmsConfirmationRollbackWhenStatusUpdateFails() throws SQLException {
         // Enqueue an SMS item
-        SmsQueueItem item = new SmsQueueItem(testUser.getId(), "Debited INR 500 at Store", 500.0, "Store", "UPI123456");
+        SmsQueueItem item = new SmsQueueItem(testUser.getId(), "Debited INR 500 at Store", new BigDecimal("500.00"), "Store", "UPI123456");
         item.setStatus(SmsQueueItem.Status.PENDING);
         boolean enqueued = smsDAO.insert(item);
         assertTrue(enqueued);
@@ -123,7 +113,7 @@ class TransactionRollbackTest {
         };
 
         ExpenseService expenseService = new ExpenseService(expenseDAO, new BudgetDAOImpl());
-        Expense expense = new Expense(testUser.getId(), "Store", 500.0, "Shopping", LocalDate.now(), "SMS_SYNC", "UPI123456", "Auto SMS");
+        Expense expense = new Expense(testUser.getId(), "Store", new BigDecimal("500.00"), "Shopping", LocalDate.now(), "SMS_SYNC", "UPI123456", "Auto SMS");
 
         assertThrows(DatabaseException.class, () ->
                 expenseService.confirmSmsAndCreateExpense(item.getId(), expense, failingSmsDAO)

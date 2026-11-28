@@ -16,6 +16,8 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -88,7 +90,10 @@ public class ExpenseServlet extends HttpServlet {
         boolean force = "true".equalsIgnoreCase(forceStr);
 
         try {
-            double amount = Double.parseDouble(amountStr);
+            BigDecimal amount = new BigDecimal(amountStr.replace(",", "").trim()).setScale(2, RoundingMode.HALF_UP);
+            if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("Amount must be greater than zero.");
+            }
             LocalDate date = (dateStr != null && !dateStr.isEmpty()) ? LocalDate.parse(dateStr) : LocalDate.now();
 
             if (category == null || category.trim().isEmpty() || Category.OTHER.equals(category)) {
@@ -140,7 +145,10 @@ public class ExpenseServlet extends HttpServlet {
 
         try {
             int id = Integer.parseInt(idStr);
-            double amount = Double.parseDouble(amountStr);
+            BigDecimal amount = new BigDecimal(amountStr.replace(",", "").trim()).setScale(2, RoundingMode.HALF_UP);
+            if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("Amount must be greater than zero.");
+            }
             LocalDate date = (dateStr != null && !dateStr.isEmpty()) ? LocalDate.parse(dateStr) : LocalDate.now();
 
             Expense expense = new Expense(id, userId, title, amount, category, date, description, null);
@@ -207,17 +215,21 @@ public class ExpenseServlet extends HttpServlet {
 
         // Fetch filtered expenses
         List<Expense> expenses = expenseService.filterExpenses(userId, selectedMonth, selectedYear, categoryFilter, searchFilter);
-        double totalFilteredSum = expenses.stream().mapToDouble(Expense::getAmount).sum();
+        BigDecimal totalFilteredSum = expenses.stream()
+                .map(Expense::getAmountBigDecimal)
+                .filter(a -> a != null)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
 
         // Category totals for charts (fallback to all‑time if month/year not provided)
-        Map<String, Double> categoryTotals;
+        Map<String, BigDecimal> categoryTotals;
         if (selectedMonth != null && selectedYear != null) {
-            categoryTotals = expenseService.getCategoryTotals(userId, selectedMonth, selectedYear);
+            categoryTotals = expenseService.getCategoryTotalsBigDecimal(userId, selectedMonth, selectedYear);
         } else {
-            categoryTotals = expenseService.getAllTimeCategoryTotals(userId);
+            categoryTotals = expenseService.getAllTimeCategoryTotalsBigDecimal(userId);
         }
         if (categoryTotals == null || categoryTotals.isEmpty()) {
-            categoryTotals = expenseService.getAllTimeCategoryTotals(userId);
+            categoryTotals = expenseService.getAllTimeCategoryTotalsBigDecimal(userId);
         }
 
         // Populate request attributes expected by expenses.jsp

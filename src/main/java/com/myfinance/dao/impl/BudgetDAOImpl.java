@@ -5,6 +5,8 @@ import com.myfinance.model.Budget;
 import com.myfinance.util.CategoryMapper;
 import com.myfinance.util.DBConnection;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -30,8 +32,8 @@ public class BudgetDAOImpl implements BudgetDAO {
 
             ps.setInt(1, budget.getUserId());
             ps.setString(2, budget.getCategory());
-            ps.setDouble(3, budget.getLimitAmount());
-            ps.setDouble(4, budget.getSpentAmount());
+            ps.setBigDecimal(3, budget.getLimitAmountBigDecimal() != null ? budget.getLimitAmountBigDecimal().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            ps.setBigDecimal(4, budget.getSpentAmountBigDecimal() != null ? budget.getSpentAmountBigDecimal().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             ps.setDate(5, Date.valueOf(budget.getStartDate()));
             ps.setDate(6, Date.valueOf(budget.getEndDate()));
 
@@ -222,8 +224,8 @@ public class BudgetDAOImpl implements BudgetDAO {
              PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setString(1, budget.getCategory());
-            ps.setDouble(2, budget.getLimitAmount());
-            ps.setDouble(3, budget.getSpentAmount());
+            ps.setBigDecimal(2, budget.getLimitAmountBigDecimal() != null ? budget.getLimitAmountBigDecimal().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            ps.setBigDecimal(3, budget.getSpentAmountBigDecimal() != null ? budget.getSpentAmountBigDecimal().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             ps.setDate(4, Date.valueOf(budget.getStartDate()));
             ps.setDate(5, Date.valueOf(budget.getEndDate()));
             ps.setInt(6, budget.getId());
@@ -234,17 +236,19 @@ public class BudgetDAOImpl implements BudgetDAO {
     }
 
     @Override
-    public boolean updateSpentAmount(int budgetId, double newSpentAmount) throws SQLException {
+    public boolean updateSpentAmount(int budgetId, BigDecimal newSpentAmount) throws SQLException {
         String sql = "UPDATE budgets SET spent_amount = ? WHERE id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
 
-            ps.setDouble(1, newSpentAmount);
+            ps.setBigDecimal(1, newSpentAmount != null ? newSpentAmount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             ps.setInt(2, budgetId);
 
             return ps.executeUpdate() > 0;
         }
     }
+
+
 
     @Override
     public boolean recalculateSpentAmount(int userId, String category, LocalDate startDate, LocalDate endDate) throws SQLException {
@@ -259,7 +263,7 @@ public class BudgetDAOImpl implements BudgetDAO {
         String sumSql = "SELECT COALESCE(SUM(amount), 0.0) FROM expenses WHERE user_id = ? AND category = ? AND expense_date >= ? AND expense_date <= ?";
         String updateSql = "UPDATE budgets SET spent_amount = ? WHERE user_id = ? AND category = ? AND start_date = ? AND end_date = ?";
 
-        double totalSpent = 0.0;
+        BigDecimal totalSpent = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         try (PreparedStatement psSum = conn.prepareStatement(sumSql)) {
             psSum.setInt(1, userId);
             psSum.setString(2, normalizedCategory);
@@ -267,13 +271,16 @@ public class BudgetDAOImpl implements BudgetDAO {
             psSum.setDate(4, Date.valueOf(endDate));
             try (ResultSet rs = psSum.executeQuery()) {
                 if (rs.next()) {
-                    totalSpent = rs.getDouble(1);
+                    BigDecimal s = rs.getBigDecimal(1);
+                    if (s != null) {
+                        totalSpent = s.setScale(2, RoundingMode.HALF_UP);
+                    }
                 }
             }
         }
 
         try (PreparedStatement psUpdate = conn.prepareStatement(updateSql)) {
-            psUpdate.setDouble(1, totalSpent);
+            psUpdate.setBigDecimal(1, totalSpent);
             psUpdate.setInt(2, userId);
             psUpdate.setString(3, normalizedCategory);
             psUpdate.setDate(4, Date.valueOf(startDate));
@@ -283,7 +290,7 @@ public class BudgetDAOImpl implements BudgetDAO {
                 // Fallback to update by user_id and category if exact date range didn't match
                 String fallbackSql = "UPDATE budgets SET spent_amount = ? WHERE user_id = ? AND category = ? AND start_date <= ? AND end_date >= ?";
                 try (PreparedStatement psFb = conn.prepareStatement(fallbackSql)) {
-                    psFb.setDouble(1, totalSpent);
+                    psFb.setBigDecimal(1, totalSpent);
                     psFb.setInt(2, userId);
                     psFb.setString(3, normalizedCategory);
                     psFb.setDate(4, Date.valueOf(endDate));
@@ -316,7 +323,7 @@ public class BudgetDAOImpl implements BudgetDAO {
                 "     OR (MONTH(end_date) = ? AND YEAR(end_date) = ?) " +
                 "     OR (start_date <= ? AND end_date >= ?))";
 
-        double totalSpent = 0.0;
+        BigDecimal totalSpent = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         try (PreparedStatement psSum = conn.prepareStatement(sumSql)) {
             psSum.setInt(1, userId);
             psSum.setString(2, normalizedCategory);
@@ -324,13 +331,16 @@ public class BudgetDAOImpl implements BudgetDAO {
             psSum.setDate(4, Date.valueOf(endOfMonth));
             try (ResultSet rs = psSum.executeQuery()) {
                 if (rs.next()) {
-                    totalSpent = rs.getDouble(1);
+                    BigDecimal s = rs.getBigDecimal(1);
+                    if (s != null) {
+                        totalSpent = s.setScale(2, RoundingMode.HALF_UP);
+                    }
                 }
             }
         }
 
         try (PreparedStatement psUpdate = conn.prepareStatement(updateSql)) {
-            psUpdate.setDouble(1, totalSpent);
+            psUpdate.setBigDecimal(1, totalSpent);
             psUpdate.setInt(2, userId);
             psUpdate.setString(3, normalizedCategory);
             psUpdate.setInt(4, month);
@@ -379,14 +389,17 @@ public class BudgetDAOImpl implements BudgetDAO {
                 psSum.setDate(3, Date.valueOf(b.getStartDate()));
                 psSum.setDate(4, Date.valueOf(b.getEndDate()));
 
-                double total = 0.0;
+                BigDecimal total = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
                 try (ResultSet rs = psSum.executeQuery()) {
                     if (rs.next()) {
-                        total = rs.getDouble(1);
+                        BigDecimal s = rs.getBigDecimal(1);
+                        if (s != null) {
+                            total = s.setScale(2, RoundingMode.HALF_UP);
+                        }
                     }
                 }
 
-                psUpdate.setDouble(1, total);
+                psUpdate.setBigDecimal(1, total);
                 psUpdate.setInt(2, b.getId());
                 psUpdate.executeUpdate();
             }
@@ -411,8 +424,10 @@ public class BudgetDAOImpl implements BudgetDAO {
         budget.setId(rs.getInt("id"));
         budget.setUserId(rs.getInt("user_id"));
         budget.setCategory(rs.getString("category"));
-        budget.setLimitAmount(rs.getDouble("limit_amount"));
-        budget.setSpentAmount(rs.getDouble("spent_amount"));
+        BigDecimal lim = rs.getBigDecimal("limit_amount");
+        budget.setLimitAmount(lim != null ? lim.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+        BigDecimal spent = rs.getBigDecimal("spent_amount");
+        budget.setSpentAmount(spent != null ? spent.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
 
         Date start = rs.getDate("start_date");
         if (start != null) {

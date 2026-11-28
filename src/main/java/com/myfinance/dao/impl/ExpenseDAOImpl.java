@@ -4,6 +4,8 @@ import com.myfinance.dao.interfaces.ExpenseDAO;
 import com.myfinance.model.Expense;
 import com.myfinance.util.DBConnection;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -11,6 +13,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,7 +39,10 @@ public class ExpenseDAOImpl implements ExpenseDAO {
 
             ps.setInt(1, expense.getUserId());
             ps.setString(2, expense.getTitle());
-            ps.setDouble(3, expense.getAmount());
+            ps.setBigDecimal(3,
+                    expense.getAmountBigDecimal() != null
+                            ? expense.getAmountBigDecimal().setScale(2, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             ps.setString(4, expense.getCategory());
             ps.setDate(5, Date.valueOf(expense.getExpenseDate()));
             ps.setString(6, expense.getSource() != null ? expense.getSource() : "MANUAL");
@@ -60,7 +66,7 @@ public class ExpenseDAOImpl implements ExpenseDAO {
     public Expense findById(int id) throws SQLException {
         String sql = "SELECT id, user_id, title, amount, category, expense_date, description, created_at FROM expenses WHERE id = ?";
         try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
@@ -76,7 +82,7 @@ public class ExpenseDAOImpl implements ExpenseDAO {
     public Expense findByIdAndUserId(int id, int userId) throws SQLException {
         String sql = "SELECT id, user_id, title, amount, category, expense_date, description, created_at FROM expenses WHERE id = ? AND user_id = ?";
         try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, id);
             ps.setInt(2, userId);
@@ -94,7 +100,7 @@ public class ExpenseDAOImpl implements ExpenseDAO {
         String sql = "SELECT id, user_id, title, amount, category, expense_date, description, created_at FROM expenses WHERE user_id = ? ORDER BY expense_date DESC, id DESC";
         List<Expense> list = new ArrayList<>();
         try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, userId);
             try (ResultSet rs = ps.executeQuery()) {
@@ -113,7 +119,7 @@ public class ExpenseDAOImpl implements ExpenseDAO {
                 "ORDER BY expense_date DESC, id DESC";
         List<Expense> list = new ArrayList<>();
         try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, userId);
             ps.setInt(2, month);
@@ -133,7 +139,7 @@ public class ExpenseDAOImpl implements ExpenseDAO {
                 "FROM expenses WHERE user_id = ? AND category = ? ORDER BY expense_date DESC, id DESC";
         List<Expense> list = new ArrayList<>();
         try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, userId);
             ps.setString(2, category);
@@ -152,7 +158,7 @@ public class ExpenseDAOImpl implements ExpenseDAO {
                 "FROM expenses WHERE user_id = ? ORDER BY expense_date DESC, id DESC LIMIT ?";
         List<Expense> list = new ArrayList<>();
         try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, userId);
             ps.setInt(2, Math.max(1, limit));
@@ -166,8 +172,10 @@ public class ExpenseDAOImpl implements ExpenseDAO {
     }
 
     @Override
-    public List<Expense> filterExpenses(int userId, Integer month, Integer year, String category, String searchQuery) throws SQLException {
-        StringBuilder sql = new StringBuilder("SELECT id, user_id, title, amount, category, expense_date, description, created_at FROM expenses WHERE user_id = ?");
+    public List<Expense> filterExpenses(int userId, Integer month, Integer year, String category, String searchQuery)
+            throws SQLException {
+        StringBuilder sql = new StringBuilder(
+                "SELECT id, user_id, title, amount, category, expense_date, description, created_at FROM expenses WHERE user_id = ?");
         List<Object> params = new ArrayList<>();
         params.add(userId);
 
@@ -193,7 +201,7 @@ public class ExpenseDAOImpl implements ExpenseDAO {
 
         List<Expense> list = new ArrayList<>();
         try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+                PreparedStatement ps = conn.prepareStatement(sql.toString())) {
 
             for (int i = 0; i < params.size(); i++) {
                 ps.setObject(i + 1, params.get(i));
@@ -209,54 +217,71 @@ public class ExpenseDAOImpl implements ExpenseDAO {
     }
 
     @Override
-    public double getSumByUserIdAndMonth(int userId, int month, int year) throws SQLException {
+    public BigDecimal getSumBigDecimalByUserIdAndMonth(int userId, int month, int year) throws SQLException {
         String sql = "SELECT COALESCE(SUM(amount), 0.0) FROM expenses WHERE user_id = ? AND MONTH(expense_date) = ? AND YEAR(expense_date) = ?";
         try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, userId);
             ps.setInt(2, month);
             ps.setInt(3, year);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
-                    return rs.getDouble(1);
+                    BigDecimal sum = rs.getBigDecimal(1);
+                    return sum != null ? sum.setScale(2, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
                 }
             }
         }
-        return 0.0;
+        return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     }
 
     @Override
-    public double getTotalSpentByUserId(int userId) throws SQLException {
+    public BigDecimal getSumByUserIdAndMonth(int userId, int month, int year) throws SQLException {
+        return getSumBigDecimalByUserIdAndMonth(userId, month, year);
+    }
+
+    @Override
+    public BigDecimal getTotalSpentBigDecimalByUserId(int userId) throws SQLException {
         String sql = "SELECT COALESCE(SUM(amount), 0.0) FROM expenses WHERE user_id = ?";
         try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, userId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
-                    return rs.getDouble(1);
+                    BigDecimal sum = rs.getBigDecimal(1);
+                    return sum != null ? sum.setScale(2, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
                 }
             }
         }
-        return 0.0;
+        return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     }
 
     @Override
-    public Map<String, Double> getCategoryTotalsByUserIdAndMonth(int userId, int month, int year) throws SQLException {
+    public BigDecimal getTotalSpentByUserId(int userId) throws SQLException {
+        return getTotalSpentBigDecimalByUserId(userId);
+    }
+
+    @Override
+    public Map<String, BigDecimal> getCategoryTotalsBigDecimalByUserIdAndMonth(int userId, int month, int year)
+            throws SQLException {
         String sql = "SELECT category, COALESCE(SUM(amount), 0.0) AS total FROM expenses " +
                 "WHERE user_id = ? AND MONTH(expense_date) = ? AND YEAR(expense_date) = ? " +
                 "GROUP BY category ORDER BY total DESC";
-        Map<String, Double> map = new LinkedHashMap<>();
+        Map<String, BigDecimal> map = new LinkedHashMap<>();
         try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, userId);
             ps.setInt(2, month);
             ps.setInt(3, year);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    map.put(rs.getString("category"), rs.getDouble("total"));
+                    BigDecimal total = rs.getBigDecimal("total");
+                    map.put(rs.getString("category"), total != null ? total.setScale(2, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
                 }
             }
         }
@@ -264,21 +289,34 @@ public class ExpenseDAOImpl implements ExpenseDAO {
     }
 
     @Override
-    public Map<String, Double> getAllTimeCategoryTotalsByUserId(int userId) throws SQLException {
+    public Map<String, BigDecimal> getCategoryTotalsByUserIdAndMonth(int userId, int month, int year)
+            throws SQLException {
+        return getCategoryTotalsBigDecimalByUserIdAndMonth(userId, month, year);
+    }
+
+    @Override
+    public Map<String, BigDecimal> getAllTimeCategoryTotalsBigDecimalByUserId(int userId) throws SQLException {
         String sql = "SELECT category, COALESCE(SUM(amount), 0.0) AS total FROM expenses " +
                 "WHERE user_id = ? GROUP BY category ORDER BY total DESC";
-        Map<String, Double> map = new LinkedHashMap<>();
+        Map<String, BigDecimal> map = new LinkedHashMap<>();
         try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+                PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setInt(1, userId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    map.put(rs.getString("category"), rs.getDouble("total"));
+                    BigDecimal total = rs.getBigDecimal("total");
+                    map.put(rs.getString("category"), total != null ? total.setScale(2, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
                 }
             }
         }
         return map;
+    }
+
+    @Override
+    public Map<String, BigDecimal> getAllTimeCategoryTotalsByUserId(int userId) throws SQLException {
+        return getAllTimeCategoryTotalsBigDecimalByUserId(userId);
     }
 
     @Override
@@ -286,8 +324,8 @@ public class ExpenseDAOImpl implements ExpenseDAO {
         String sql = "SELECT id, user_id, title, amount, category, expense_date, description, created_at FROM expenses ORDER BY id DESC";
         List<Expense> list = new ArrayList<>();
         try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
+                PreparedStatement ps = conn.prepareStatement(sql);
+                ResultSet rs = ps.executeQuery()) {
 
             while (rs.next()) {
                 list.add(mapRowToExpense(rs));
@@ -309,7 +347,10 @@ public class ExpenseDAOImpl implements ExpenseDAO {
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
 
             ps.setString(1, expense.getTitle());
-            ps.setDouble(2, expense.getAmount());
+            ps.setBigDecimal(2,
+                    expense.getAmountBigDecimal() != null
+                            ? expense.getAmountBigDecimal().setScale(2, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
             ps.setString(3, expense.getCategory());
             ps.setDate(4, Date.valueOf(expense.getExpenseDate()));
             ps.setString(5, expense.getDescription());
@@ -342,8 +383,8 @@ public class ExpenseDAOImpl implements ExpenseDAO {
     public int countAllExpenses() throws SQLException {
         String sql = "SELECT COUNT(*) FROM expenses";
         try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
+                PreparedStatement ps = conn.prepareStatement(sql);
+                ResultSet rs = ps.executeQuery()) {
 
             if (rs.next()) {
                 return rs.getInt(1);
@@ -357,7 +398,9 @@ public class ExpenseDAOImpl implements ExpenseDAO {
         expense.setId(rs.getInt("id"));
         expense.setUserId(rs.getInt("user_id"));
         expense.setTitle(rs.getString("title"));
-        expense.setAmount(rs.getDouble("amount"));
+        BigDecimal amt = rs.getBigDecimal("amount");
+        expense.setAmount(amt != null ? amt.setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
         expense.setCategory(rs.getString("category"));
 
         Date d = rs.getDate("expense_date");
@@ -397,19 +440,20 @@ public class ExpenseDAOImpl implements ExpenseDAO {
     @Override
     public Map<String, Object> getPersonalityAggregates(int userId, int days) throws SQLException {
         Map<String, Object> result = new java.util.HashMap<>();
+        LocalDate cutoff = LocalDate.now().minusDays(days);
 
         // 1. Category totals using DATE_FORMAT window
         String catSql = "SELECT category, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS cnt " +
                 "FROM expenses " +
-                "WHERE user_id = ? AND expense_date >= DATE_SUB(CURDATE(), INTERVAL ? DAY) " +
+                "WHERE user_id = ? AND expense_date >= ? " +
                 "GROUP BY category ORDER BY total DESC";
 
         Map<String, Double> categoryTotals = new java.util.LinkedHashMap<>();
         int totalCount = 0;
         try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(catSql)) {
+                PreparedStatement ps = conn.prepareStatement(catSql)) {
             ps.setInt(1, userId);
-            ps.setInt(2, days);
+            ps.setDate(2, Date.valueOf(cutoff));
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     categoryTotals.put(rs.getString("category"), rs.getDouble("total"));
@@ -422,15 +466,17 @@ public class ExpenseDAOImpl implements ExpenseDAO {
 
         // 2. Weekend vs weekday spend using DAYOFWEEK (1=Sun, 7=Sat)
         String dowSql = "SELECT " +
-                "COALESCE(SUM(CASE WHEN DAYOFWEEK(expense_date) IN (1,7) THEN amount ELSE 0 END), 0) AS weekend_total, " +
-                "COALESCE(SUM(CASE WHEN DAYOFWEEK(expense_date) BETWEEN 2 AND 6 THEN amount ELSE 0 END), 0) AS weekday_total " +
+                "COALESCE(SUM(CASE WHEN DAYOFWEEK(expense_date) IN (1,7) THEN amount ELSE 0 END), 0) AS weekend_total, "
+                +
+                "COALESCE(SUM(CASE WHEN DAYOFWEEK(expense_date) BETWEEN 2 AND 6 THEN amount ELSE 0 END), 0) AS weekday_total "
+                +
                 "FROM expenses " +
-                "WHERE user_id = ? AND expense_date >= DATE_SUB(CURDATE(), INTERVAL ? DAY)";
+                "WHERE user_id = ? AND expense_date >= ?";
 
         try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(dowSql)) {
+                PreparedStatement ps = conn.prepareStatement(dowSql)) {
             ps.setInt(1, userId);
-            ps.setInt(2, days);
+            ps.setDate(2, Date.valueOf(cutoff));
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
                     result.put("weekend_total", rs.getDouble("weekend_total"));
@@ -446,18 +492,19 @@ public class ExpenseDAOImpl implements ExpenseDAO {
 
     @Override
     public int countDistinctExpenseDays(int userId, int days) throws SQLException {
+        LocalDate cutoff = LocalDate.now().minusDays(days);
         String sql = "SELECT COUNT(DISTINCT expense_date) " +
                 "FROM expenses " +
-                "WHERE user_id = ? AND expense_date >= DATE_SUB(CURDATE(), INTERVAL ? DAY)";
+                "WHERE user_id = ? AND expense_date >= ?";
         try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+                PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, userId);
-            ps.setInt(2, days);
+            ps.setDate(2, Date.valueOf(cutoff));
             try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) return rs.getInt(1);
+                if (rs.next())
+                    return rs.getInt(1);
             }
         }
         return 0;
     }
 }
-

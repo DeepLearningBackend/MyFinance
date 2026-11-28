@@ -339,12 +339,18 @@
                                     <div class="form-group">
                                         <label class="form-label" for="recMonth">Month *</label>
                                         <select id="recMonth" name="month" class="form-control" required>
-                                            <c:forEach begin="1" end="12" var="m">
-                                                <option value="${m}" ${m == selectedMonth ? 'selected' : ''}>
-                                                    <fmt:parseDate value="${m}" pattern="M" var="parsedM"/>
-                                                    <fmt:formatDate value="${parsedM}" pattern="MMMM"/>
-                                                </option>
-                                            </c:forEach>
+                                            <option value="1" ${selectedMonth == 1 ? 'selected' : ''}>January</option>
+                                            <option value="2" ${selectedMonth == 2 ? 'selected' : ''}>February</option>
+                                            <option value="3" ${selectedMonth == 3 ? 'selected' : ''}>March</option>
+                                            <option value="4" ${selectedMonth == 4 ? 'selected' : ''}>April</option>
+                                            <option value="5" ${selectedMonth == 5 ? 'selected' : ''}>May</option>
+                                            <option value="6" ${selectedMonth == 6 ? 'selected' : ''}>June</option>
+                                            <option value="7" ${selectedMonth == 7 ? 'selected' : ''}>July</option>
+                                            <option value="8" ${selectedMonth == 8 ? 'selected' : ''}>August</option>
+                                            <option value="9" ${selectedMonth == 9 ? 'selected' : ''}>September</option>
+                                            <option value="10" ${selectedMonth == 10 ? 'selected' : ''}>October</option>
+                                            <option value="11" ${selectedMonth == 11 ? 'selected' : ''}>November</option>
+                                            <option value="12" ${selectedMonth == 12 ? 'selected' : ''}>December</option>
                                         </select>
                                     </div>
                                     <div class="form-group">

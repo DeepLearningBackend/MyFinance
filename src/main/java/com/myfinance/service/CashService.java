@@ -10,6 +10,8 @@ import com.myfinance.util.ApiResponse;
 import com.myfinance.util.CategoryMapper;
 import com.myfinance.util.DBConnection;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -58,13 +60,14 @@ public class CashService implements FinanceOperation<CashEntry, ApiResponse<Cash
      * @param openingBalance the cash balance the user currently holds (must be ≥ 0)
      * @return {@link ApiResponse}
      */
-    public ApiResponse<Double> setOpeningBalance(int userId, double openingBalance) {
-        if (openingBalance < 0) {
+    public ApiResponse<BigDecimal> setOpeningBalance(int userId, BigDecimal openingBalance) {
+        if (openingBalance == null || openingBalance.compareTo(BigDecimal.ZERO) < 0) {
             return ApiResponse.error("Opening cash balance cannot be negative.");
         }
+        openingBalance = openingBalance.setScale(2, RoundingMode.HALF_UP);
         try {
             cashDAO.setCashInHand(userId, openingBalance);
-            return ApiResponse.ok("Cash balance set to \u20b9" + String.format("%.2f", openingBalance), openingBalance);
+            return ApiResponse.ok("Cash balance set to \u20b9" + String.format("%.2f", openingBalance.doubleValue()), openingBalance);
         } catch (SQLException e) {
             throw new DatabaseException("Could not update cash balance: " + e.getMessage(), e);
         }
@@ -99,12 +102,13 @@ public class CashService implements FinanceOperation<CashEntry, ApiResponse<Cash
         try (Connection conn = DBConnection.getConnection()) {
             conn.setAutoCommit(false);
             try {
-                double available = cashDAO.getCashInHand(conn, entry.getUserId());
-                if (entry.getAmount() > available) {
+                BigDecimal available = cashDAO.getCashInHandBigDecimal(conn, entry.getUserId());
+                BigDecimal entryAmt = entry.getAmountBigDecimal() != null ? entry.getAmountBigDecimal() : BigDecimal.ZERO;
+                if (entryAmt.compareTo(available) > 0) {
                     conn.rollback();
                     return ApiResponse.error(String.format(
                             "Insufficient cash: you have ₹%.2f but tried to spend ₹%.2f.",
-                            available, entry.getAmount()));
+                            available.doubleValue(), entryAmt.doubleValue()));
                 }
 
                 boolean saved = cashDAO.save(conn, entry);
@@ -166,9 +170,9 @@ public class CashService implements FinanceOperation<CashEntry, ApiResponse<Cash
      * @return available cash amount
      * @throws DatabaseException on JDBC failure
      */
-    public double getCashInHand(int userId) {
+    public BigDecimal getCashInHand(int userId) {
         try {
-            return cashDAO.getCashInHand(userId);
+            return cashDAO.getCashInHandBigDecimal(userId);
         } catch (SQLException e) {
             throw new DatabaseException("Error fetching cash balance: " + e.getMessage(), e);
         }
@@ -225,25 +229,28 @@ public class CashService implements FinanceOperation<CashEntry, ApiResponse<Cash
      * @param year           calendar year
      * @return a human-readable reconciliation message
      */
-    public String reconcile(int userId, double openingBalance, int month, int year) {
+    public String reconcile(int userId, BigDecimal openingBalance, int month, int year) {
         try {
-            double totalSpent = cashDAO.getTotalSpentByMonth(userId, month, year);
-            double expected   = openingBalance - totalSpent;
-            double actual     = cashDAO.getCashInHand(userId);
+            BigDecimal totalSpent = cashDAO.getTotalSpentBigDecimalByMonth(userId, month, year);
+            if (openingBalance == null) {
+                openingBalance = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            }
+            BigDecimal expected   = openingBalance.subtract(totalSpent).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal actual     = cashDAO.getCashInHandBigDecimal(userId);
 
-            double discrepancy = Math.abs(expected - actual);
+            BigDecimal discrepancy = expected.subtract(actual).abs().setScale(2, RoundingMode.HALF_UP);
 
-            if (discrepancy <= 1.0) {
+            if (discrepancy.compareTo(new BigDecimal("1.00")) <= 0) {
                 return String.format(
                         "✅ Reconciled: Opening ₹%.2f − Spent ₹%.2f = ₹%.2f. Balance matches.",
-                        openingBalance, totalSpent, actual);
+                        openingBalance.doubleValue(), totalSpent.doubleValue(), actual.doubleValue());
             } else {
                 return String.format(
                         "⚠️ Discrepancy of ₹%.2f detected! "
                                 + "Opening ₹%.2f − Logged spend ₹%.2f = expected ₹%.2f, "
                                 + "but current balance is ₹%.2f. "
                                 + "Some cash transactions may be unrecorded.",
-                        discrepancy, openingBalance, totalSpent, expected, actual);
+                        discrepancy.doubleValue(), openingBalance.doubleValue(), totalSpent.doubleValue(), expected.doubleValue(), actual.doubleValue());
             }
         } catch (SQLException e) {
             throw new DatabaseException("Reconciliation failed: " + e.getMessage(), e);
@@ -259,10 +266,10 @@ public class CashService implements FinanceOperation<CashEntry, ApiResponse<Cash
      * @return sum of cash expenses for current calendar month
      * @throws DatabaseException on JDBC failure
      */
-    public double getTotalSpentThisMonth(int userId) {
+    public BigDecimal getTotalSpentThisMonth(int userId) {
         LocalDate today = LocalDate.now();
         try {
-            return cashDAO.getTotalSpentByMonth(userId, today.getMonthValue(), today.getYear());
+            return cashDAO.getTotalSpentBigDecimalByMonth(userId, today.getMonthValue(), today.getYear());
         } catch (SQLException e) {
             throw new DatabaseException("Error calculating monthly cash spend: " + e.getMessage(), e);
         }
@@ -286,8 +293,8 @@ public class CashService implements FinanceOperation<CashEntry, ApiResponse<Cash
      */
     @Override
     public String summarize(int userId) {
-        double inHand  = getCashInHand(userId);
-        double spent   = getTotalSpentThisMonth(userId);
-        return String.format("₹%,.2f cash in hand · ₹%,.2f spent this month", inHand, spent);
+        BigDecimal inHand  = getCashInHand(userId);
+        BigDecimal spent   = getTotalSpentThisMonth(userId);
+        return String.format("₹%,.2f cash in hand · ₹%,.2f spent this month", inHand.doubleValue(), spent.doubleValue());
     }
 }
