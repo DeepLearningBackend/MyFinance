@@ -98,11 +98,11 @@
                                     <c:when test="${allowance.dailyAllowance < 0}">
                                         <p style="font-size: 2.8rem; font-weight: 800; color: #ef4444;
                                                   line-height: 1; margin-bottom: 6px;">
-                                            −₹<fmt:formatNumber value="${Math.abs(allowance.monthlyRemaining)}" maxFractionDigits="2" minFractionDigits="0"/>
+                                            −₹<fmt:formatNumber value="${allowance.monthlyRemaining.abs()}" maxFractionDigits="2" minFractionDigits="0"/>
                                             <span style="font-size: 1rem; font-weight: 600; color: #ef4444;">over budget this month</span>
                                         </p>
                                         <p style="font-size: 0.85rem; color: #fca5a5; margin-bottom: 8px; font-weight: 500;">
-                                            That's −₹<fmt:formatNumber value="${Math.abs(allowance.dailyAllowance)}" pattern="#,##0.00"/>/day over your remaining ${allowance.daysLeft} day${allowance.daysLeft == 1 ? '' : 's'}
+                                            That's −₹<fmt:formatNumber value="${allowance.dailyAllowance.abs()}" pattern="#,##0.00"/>/day over your remaining ${allowance.daysLeft} day${allowance.daysLeft == 1 ? '' : 's'}
                                         </p>
                                     </c:when>
                                     <c:otherwise>
@@ -294,7 +294,7 @@
                                             <span style="color: ${usage > 100 ? '#ef4444' : (usage >= 80 ? '#f59e0b' : '#10b981')}; font-weight: 600;">
                                                 <c:choose>
                                                     <c:when test="${rem < 0}">
-                                                        ₹<fmt:formatNumber value="${b.limitAmount}" pattern="#,##0.00"/> budget − ₹<fmt:formatNumber value="${b.spentAmount}" pattern="#,##0.00"/> spent = −₹<fmt:formatNumber value="${Math.abs(rem)}" pattern="#,##0.00"/> (over limit)
+                                                        ₹<fmt:formatNumber value="${b.limitAmount}" pattern="#,##0.00"/> budget − ₹<fmt:formatNumber value="${b.spentAmount}" pattern="#,##0.00"/> spent = −₹<fmt:formatNumber value="${rem.abs()}" pattern="#,##0.00"/> (over limit)
                                                     </c:when>
                                                     <c:otherwise>
                                                         ₹<fmt:formatNumber value="${b.limitAmount}" pattern="#,##0.00"/> budget − ₹<fmt:formatNumber value="${b.spentAmount}" pattern="#,##0.00"/> spent = ₹<fmt:formatNumber value="${rem}" pattern="#,##0.00"/> left

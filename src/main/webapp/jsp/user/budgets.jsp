@@ -72,7 +72,7 @@
                             <span class="stat-label">Remaining Buffer</span>
                             <c:choose>
                                 <c:when test="${totalRemaining < 0}">
-                                    <span class="stat-value" style="color: #ef4444;">−₹<fmt:formatNumber value="${Math.abs(totalRemaining)}" pattern="#,##0.00"/></span>
+                                    <span class="stat-value" style="color: #ef4444;">−₹<fmt:formatNumber value="${totalRemaining.abs()}" pattern="#,##0.00"/></span>
                                     <span class="stat-trend" style="color: #ef4444;">🚨 Over budget limit</span>
                                 </c:when>
                                 <c:otherwise>
@@ -136,7 +136,7 @@
                                         <strong style="color: ${pct > 100 ? '#ef4444' : (pct >= 80 ? '#f59e0b' : '#10b981')}; font-size: 0.92rem;">
                                             <c:choose>
                                                 <c:when test="${remaining < 0}">
-                                                    −₹<fmt:formatNumber value="${Math.abs(remaining)}" pattern="#,##0.00"/> (over limit)
+                                                    −₹<fmt:formatNumber value="${remaining.abs()}" pattern="#,##0.00"/> (over limit)
                                                 </c:when>
                                                 <c:otherwise>
                                                     ₹<fmt:formatNumber value="${remaining}" pattern="#,##0.00"/> left
