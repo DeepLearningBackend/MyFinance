@@ -179,7 +179,7 @@ export GEMINI_API_KEY="your-gemini-key"
 | `DB_PASS` | MySQL password | empty, so set it if the MySQL user has a password |
 | `GEMINI_API_KEY` | Key for the AI mode of FinCoach | none, FinCoach then answers general questions with a built-in educational text |
 
-The application uses HikariCP for connection pooling. It connects to MySQL by default. If MySQL is not running or the password is wrong, `DBConnection` logs diagnostics and will fall back to an in-memory H2 database with a warning when `DB_FALLBACK=true` (used automatically during unit tests). For normal production runs, set `DB_PASS` so Tomcat connects to your MySQL instance.
+The application uses HikariCP for connection pooling. It connects to MySQL by default, printing `"DATABASE IN USE: MySQL"` on startup. If MySQL cannot be reached and `DB_FALLBACK=true` is not set, the application prints `"Cannot connect to MySQL. Check that MySQL is running and DB_PASS is set."` and terminates with exit code 1 to prevent data loss. Fallback to the local file-based H2 database (`./myfinancedb_local`) is opt-in via `DB_FALLBACK=true` (which prints `"DATABASE IN USE: H2 (TEMPORARY, DATA WILL BE LOST)"` and is automatically activated when running unit tests). For normal production runs, set `DB_PASS` so Tomcat connects to your MySQL instance.
 
 **Step 4. Start the application**
 
@@ -206,7 +206,7 @@ http://localhost:8080/myfinance/auth
 mvn clean test
 ```
 
-The tests run on a temporary embedded H2 database that Maven enables automatically (`DB_FALLBACK=true`), so they never touch the data in MySQL. The running application itself never uses H2.
+The tests run on an embedded file-based H2 database (`./myfinancedb_local`, automatically activated under JUnit tests or via `DB_FALLBACK=true`), so they never touch the data in MySQL. The running application uses MySQL by default.
 
 **Optional: build a WAR file**
 
@@ -362,10 +362,10 @@ src/main/webapp/
     ├── auth/                 login, register
     ├── user/                 dashboard, expenses, budgets, goals, cash, personality, fincoach, profile
     ├── admin/                admin-dashboard, user-management, security, settings
-    ├── common/               sidebars (POST logout with CSRF token), topbar, navbar, flash message
+    ├── common/               admin-sidebar, sidebar (POST logout with CSRF token), topbar
     └── error/                403, 404, 500
 
-src/test/java/com/myfinance/  JUnit 5 tests with embedded H2 (59 tests across 15 test classes)
+src/test/java/com/myfinance/  JUnit 5 tests with embedded H2 (65 tests across 16 test classes)
 database/schema.sql           creates the 9 tables with DECIMAL(12,2) and seed data
 database/migrate-to-decimal.sql ALTER TABLE statements migrating money columns to DECIMAL(12,2)
 sample-sms.txt                example bank messages for testing
@@ -581,7 +581,7 @@ Other details:
 
 ## Testing
 
-There are 59 JUnit 5 tests across 15 test classes in `src/test/java/com/myfinance/`, run with `mvn clean test`. They cover:
+There are 65 JUnit 5 tests across 16 test classes in `src/test/java/com/myfinance/`, run with `mvn clean test`. They cover:
 
 | Test class | Tests | Covers |
 |---|---|---|
@@ -595,13 +595,14 @@ There are 59 JUnit 5 tests across 15 test classes in `src/test/java/com/myfinanc
 | `ExpenseServiceTest` | 3 | Expense validation, creation and category totals |
 | `FinCoachServiceTest` | 5 | Routing of personal and general questions, disclaimer, fallback |
 | `GoalServiceTest` | 1 | Goal progress and deadline calculations |
+| `PersonalityDetectorTest` | 6 | Spending personality calculation, ratio analysis, and edge cases |
 | `TransactionRollbackTest` | 3 | Single JDBC transaction rollback on expense, cash, and SMS errors |
 | `CategoryMapperTest` | 6 | Keyword suggestions and word boundary regex matching |
 | `CsrfUtilTest` | 5 | Token generation, session validation, and constant-time matching |
 | `PasswordUtilTest` | 2 | BCrypt hashing and verification |
 | `SmsParserTest` | 8 | SBI, HDFC, ICICI and Axis message formats, debit and credit detection |
 
-The tests run on a temporary embedded H2 database (`DB_FALLBACK=true`), so they never touch MySQL data. All 59 tests execute cleanly in under 10 seconds.
+The tests run on an embedded file-based H2 database (`./myfinancedb_local`, automatically activated under JUnit tests or via `DB_FALLBACK=true`), so they never touch MySQL data. All 65 tests execute cleanly in under 10 seconds.
 
 Manual testing covered logging in, adding and filtering expenses, exceeding a budget to trigger Spend Guard, and sending SMS from a phone through MacroDroid and confirming them on the website.
 
