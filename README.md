@@ -612,10 +612,10 @@ Manual testing covered logging in, adding and filtering expenses, exceeding a bu
 
 | Name | Role | Contribution |
 |---|---|---|
-| Member 1 | Full-Stack Developer | Core MVC architecture, models, DAOs, and database schema |
-| Member 2 | Backend Developer | Business services, Spend Guard alert logic, and allowance engine |
-| Member 3 | Security & Database Specialist | Connection pooling, session hardening, CSRF defense, and transactions |
-| Member 4 | Frontend & Integration Lead | JSP views, real-time SMS sync webhook integration, and UI styling |
+| Sanskriti Yadav | Full-Stack Developer | Core MVC architecture, models, DAOs, and database schema |
+| Khanak Gupta | Backend Developer | Business services, Spend Guard alert logic, and allowance engine |
+| Shahil Kumar Goyal | Security & Database Specialist | Connection pooling, session hardening, CSRF defense, and transactions |
+| Rohit | Frontend & Integration Lead | JSP views, real-time SMS sync webhook integration, and UI styling |
 
 ---
 
