@@ -50,4 +50,6 @@ package-lock.json
 node_modules/
 Dump*.sql
 myfinancedb_backup.sql
+*backup*.sql
+db.properties
 
